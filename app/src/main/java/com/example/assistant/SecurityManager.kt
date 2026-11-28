@@ -15,6 +15,51 @@ object SecurityManager {
     private val pathCommands = setOf("ls", "cat", "head", "tail", "grep", "stat", "du", "file", "wc")
     private val secretNames = setOf(".ssh", ".env", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "authorized_keys", "private.key")
 
+    // --- CONFIRM-level gate: a real, separately-verified user approval, never a caller-supplied flag ---
+    // A model/tool call can claim anything it likes ("user said yes"); that claim is NOT trusted here.
+    // The only way a pending CONFIRM command becomes runnable is through verifyConfirmation(), which is
+    // meant to be called ONLY from a native Android UI action (an on-screen Yes/No dialog tap captured
+    // directly by app code) -- never reachable from a model function-call/tool dispatch path.
+    private data class PendingConfirm(val command: String, val createdAt: Long, @Volatile var verified: Boolean = false)
+    private val pendingConfirms = java.util.concurrent.ConcurrentHashMap<String, PendingConfirm>()
+    private const val CONFIRM_TTL_MS = 5 * 60 * 1000L // 5 minutes to tap "Yes" before it expires
+
+    private fun confirmKey(command: String): String = command.trim()
+    private fun isFresh(p: PendingConfirm): Boolean = System.currentTimeMillis() - p.createdAt <= CONFIRM_TTL_MS
+
+    private fun prunePendingConfirms() {
+        val now = System.currentTimeMillis()
+        pendingConfirms.entries.removeIf { now - it.value.createdAt > CONFIRM_TTL_MS }
+    }
+
+    /** Registers (or refreshes) an unverified pending confirmation for this exact command text. */
+    private fun requestConfirmation(command: String) {
+        prunePendingConfirms()
+        pendingConfirms[confirmKey(command)] = PendingConfirm(command.trim(), System.currentTimeMillis())
+    }
+
+    /**
+     * Call ONLY from a real native UI confirmation (e.g. the Yes button of an on-screen AlertDialog
+     * the user physically tapped) -- never from a model tool-call handler. Marks the exact command
+     * text as approved; it still must be re-submitted (run_phone_command/confirm_phone_command) and
+     * will only run once, then the approval is consumed.
+     */
+    fun verifyConfirmation(command: String) {
+        val key = confirmKey(command)
+        val existing = pendingConfirms[key]
+        if (existing != null) existing.verified = true
+        else pendingConfirms[key] = PendingConfirm(command.trim(), System.currentTimeMillis(), verified = true)
+    }
+
+    /** True exactly once: an un-expired, UI-verified approval exists for this exact command text. Single-use. */
+    private fun consumeVerifiedConfirmation(command: String): Boolean {
+        val key = confirmKey(command)
+        val p = pendingConfirms[key] ?: return false
+        val ok = p.verified && isFresh(p)
+        pendingConfirms.remove(key)
+        return ok
+    }
+
     fun allowedRoots(context: android.content.Context): List<String> = listOf(
         File("/sdcard/Download"), File("/storage/emulated/0/Download"), context.filesDir, context.cacheDir
     ).map { it.canonicalPath }.distinct()
@@ -30,7 +75,7 @@ object SecurityManager {
             }
     }
 
-    fun decide(input: String, context: android.content.Context? = null, prefs: android.content.SharedPreferences? = null, confirmed: Boolean = false): Decision {
+    fun decide(input: String, context: android.content.Context? = null, prefs: android.content.SharedPreferences? = null): Decision {
         if (input.isBlank() || input.length > 512 || input.any { it in shellMeta }) return Decision(Level.BLOCKED, "Empty/oversized input or shell syntax is not allowed.")
         val args = tokenize(input) ?: return Decision(Level.BLOCKED, "Command could not be parsed safely.")
         if (args.isEmpty()) return Decision(Level.BLOCKED, "Empty command.")
@@ -40,7 +85,10 @@ object SecurityManager {
         }
         if (executable in setOf("battery", "wifi", "storage", "apps")) return Decision(Level.SAFE, "Read-only Android system query.", listOf(executable))
         if (executable !in safeCommands && executable !in confirmCommands) return Decision(Level.BLOCKED, "Command is not on the explicit allowlist.")
-        if (executable in confirmCommands && !confirmed) return Decision(Level.CONFIRM, "User confirmation is required before this change.", args)
+        if (executable in confirmCommands && !consumeVerifiedConfirmation(input)) {
+            requestConfirmation(input)
+            return Decision(Level.CONFIRM, "User confirmation is required before this change -- tap Yes on the on-screen prompt yourself; nothing else can approve this.", args)
+        }
         if (executable in confirmCommands && args.drop(1).any { it.equals("-rf", true) || it.contains("/system") || it.contains("/etc") }) return Decision(Level.BLOCKED, "Destructive or system path operation is blocked.")
         if (executable in pathCommands) {
             if (context == null) return Decision(Level.BLOCKED, "A trusted app context is required to validate file paths.")

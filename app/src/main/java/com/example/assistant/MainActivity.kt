@@ -300,6 +300,20 @@ class MainActivity : Activity() {
         override fun onChat(s: String) { runOnUiThread { showChat(s) } }
         override fun onMode(m: Int) { runOnUiThread { orb.mode = m; orbStatus.text = orbLabel(m) } }
         override fun onLevel(l: Float) { orb.level = l }
+        // Asli, alag-se verified confirmation yahin hoti hai -- ek real on-screen Yes/No dialog jo
+        // user ko khud apni ungli se dabana padta hai. AI chat mein "haan" bol dene se ye verify
+        // NAHI hota; SecurityManager.verifyConfirmation() sirf is "Haan, chalao" button se hi chalta hai.
+        override fun onConfirmRequest(command: String) {
+            runOnUiThread {
+                android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Command confirm karo")
+                    .setMessage("Ye command chalayein?\n\n$command\n\nIsey sirf yahan is button se hi allow kiya ja sakta hai -- AI khud ise approve nahi kar sakta.")
+                    .setPositiveButton("Haan, chalao") { _, _ -> SecurityManager.verifyConfirmation(command) }
+                    .setNegativeButton("Nahi", null)
+                    .setCancelable(false)
+                    .show()
+            }
+        }
     }
 
     private fun showChat(raw: String) {
