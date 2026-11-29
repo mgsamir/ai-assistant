@@ -31,9 +31,14 @@ object GitHubToken {
             return false
         }
         return try {
-            val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(128, nonce))
-            prefs.edit().putString("gh_token_cipher", Base64.encodeToString(nonce + cipher.doFinal(token.toByteArray()), Base64.NO_WRAP)).remove("gh_token").apply()
+            // AndroidKeyStore throws InvalidAlgorithmParameterException ("Caller-provided IV not
+            // permitted when encrypting") if we hand it our own nonce here -- it insists on picking
+            // the IV itself for ENCRYPT_MODE. So: init with no params, then read back cipher.iv
+            // (the IV Keystore actually generated) and store that alongside the ciphertext. Decryption
+            // is fine with an explicit IV, so read() below is unaffected.
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key())
+            val iv = cipher.iv
+            prefs.edit().putString("gh_token_cipher", Base64.encodeToString(iv + cipher.doFinal(token.toByteArray()), Base64.NO_WRAP)).remove("gh_token").apply()
             true
         } catch (e: Exception) {
             android.util.Log.e("GitHubUpgrader", "Saving encrypted GitHub token failed", e)
