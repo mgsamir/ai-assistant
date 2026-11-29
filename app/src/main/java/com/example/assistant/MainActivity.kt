@@ -2829,9 +2829,8 @@ class MainActivity : Activity() {
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             header("CODING ASSISTANT")
-            keyRow("GitHub token", "gh_token", "")
             list.addView(TextView(this).apply {
-                text = "Taaki assistant bolkar is app ka khud ka code padh sake aur badal sake (\"assistant-edits\" branch par, main par kabhi nahi). GitHub par Settings → Developer settings → Fine-grained tokens se banao, repo mgsamir/ai-assistant tak seemit, Contents = Read and write aur Actions = Read and write."
+                text = "Taaki assistant bolkar is app ka khud ka code padh sake aur badal sake (\"assistant-edits\" branch par, main par kabhi nahi). Token yahan alag se nahi daalna -- neeche \"GitHub token\" wale field mein ek hi encrypted token daalo, wahi is feature ke liye bhi use hota hai."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             header("LAB")
@@ -2850,22 +2849,22 @@ class MainActivity : Activity() {
             run {
                 val mm = MemoryManager(p); val um = UpgradeManager(mm); val gw = GitHubUpgrader(this, p, um)
                 val state = if (gw.hasToken()) "Set (encrypted)" else "Not set"
-                row("GitHub Upgrade token", state) {
+                row("GitHub token", state) {
                     val et = EditText(this)
-                    et.hint = "github_pat_... (sirf is repo tak, Contents + Pull requests)"
+                    et.hint = "github_pat_... (sirf is repo tak, Contents + Pull requests + Actions)"
                     et.setSingleLine()
-                    android.app.AlertDialog.Builder(this).setTitle("GitHub Upgrade token").setView(et)
+                    android.app.AlertDialog.Builder(this).setTitle("GitHub token").setView(et)
                         .setPositiveButton("Save") { _, _ ->
                             val v = et.text.toString().trim()
                             if (v.isEmpty()) { }
-                            else if (!gw.saveToken(v)) android.widget.Toast.makeText(this, "Token galat lag raha hai -- fine-grained PAT (github_pat_...) daalo", android.widget.Toast.LENGTH_LONG).show()
+                            else if (!gw.saveToken(v)) android.widget.Toast.makeText(this, gw.lastError ?: "Token save nahi ho paya -- wajah pata nahi chali.", android.widget.Toast.LENGTH_LONG).show()
                             draw()
                         }
                         .setNegativeButton("Cancel", null).show()
                 }
             }
             list.addView(TextView(this).apply {
-                text = "Ye token sirf tabhi use hota hai jab tum \"Upgrades\" screen mein kisi request ko Approve dabao -- tab naya branch + Pull Request banta hai, kabhi seedha main par nahi. Token Android Keystore se encrypt hokar save hota hai. GitHub par Settings -> Developer settings -> Fine-grained tokens se banao, repo mgsamir/ai-assistant tak seemit, Contents = Read and write, Pull requests = Read and write."
+                text = "Ek hi encrypted token dono kaam ke liye: coding assistant (bolkar apna code padhna/badalna, \"assistant-edits\" branch) aur \"Upgrades\" screen mein Approve dabane par naya branch + Pull Request banana -- kabhi seedha main par nahi. Token Android Keystore se encrypt hokar save hota hai, kabhi plain text mein nahi. GitHub par Settings -> Developer settings -> Fine-grained tokens se banao, repo mgsamir/ai-assistant tak seemit, Contents = Read and write, Pull requests = Read and write, Actions = Read and write."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
         }

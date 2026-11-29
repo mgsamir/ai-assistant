@@ -15,13 +15,15 @@ object GitHub {
     private const val BRANCH = "assistant-edits"
     private const val BASE_BRANCH = "main"
 
-    fun token(p: SharedPreferences): String = p.getString("gh_token", "") ?: ""
+    // Same Android-Keystore-encrypted store GitHubUpgrader uses -- there is only ever one place
+    // this token lives, never a plain SharedPreferences string.
+    fun token(p: SharedPreferences): String = GitHubToken.read(p) ?: ""
 
     // Sirf ye check karta hai ki GitHub judi hai ya nahi (jaise WhatsApp number se juda hota hai) —
     // file list nahi deta, bas haan/na aur uski wajah.
     fun checkConnection(p: SharedPreferences): FileResult {
         val token = token(p)
-        if (token.isEmpty()) return FileResult(false, "Nahi, GitHub abhi judi nahi hai. Settings → Coding Assistant mein GitHub token daalo.")
+        if (token.isEmpty()) return FileResult(false, "Nahi, GitHub abhi judi nahi hai. Settings mein \"GitHub token\" field mein apna token daalo.")
         val (code, body) = api("/repos/$OWNER/$REPO", token)
         return when (code) {
             200 -> FileResult(true, "Haan, GitHub judi hui hai — repo \"$OWNER/$REPO\" tak pahunch sakta hoon.")

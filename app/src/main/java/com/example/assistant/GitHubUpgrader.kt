@@ -12,21 +12,69 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 
-/** GitHub token encrypted with Android Keystore AES-GCM; changes are always proposed through a PR. */
-class GitHubUpgrader(private val context: Context, private val prefs: SharedPreferences, private val upgrades: UpgradeManager) {
-    data class Result(val ok: Boolean, val message: String, val prUrl: String = "")
-    private val alias = "assistant.github.token.v1"
-    private val owner = "mgsamir"; private val repo = "ai-assistant"
+/**
+ * Single Android-Keystore-encrypted GitHub token, shared by every feature that talks to this repo
+ * (GitHubUpgrader's self-upgrade PRs AND GitHub.kt's coding-assistant edits) -- there is deliberately
+ * only one place the token is stored, and it is always encrypted, never a plain SharedPreferences string.
+ */
+object GitHubToken {
+    private const val ALIAS = "assistant.github.token.v1"
 
-    fun saveToken(token: String): Boolean {
-        if (!token.startsWith("github_pat_") || token.length < 30) return false
+    /** Human-readable reason the last save() call failed, if it did; cleared at the start of each call. */
+    var lastError: String? = null
+        private set
+
+    fun save(prefs: SharedPreferences, token: String): Boolean {
+        lastError = null
+        if (!token.startsWith("github_pat_") || token.length < 30) {
+            lastError = "Token format galat hai -- fine-grained PAT \"github_pat_...\" se shuru hona chahiye aur kaafi lamba hona chahiye."
+            return false
+        }
         return try {
             val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(128, nonce))
-            prefs.edit().putString("gh_token_cipher", Base64.encodeToString(nonce + cipher.doFinal(token.toByteArray()), Base64.NO_WRAP)).remove("gh_token").apply(); true
-        } catch (_: Exception) { false }
+            prefs.edit().putString("gh_token_cipher", Base64.encodeToString(nonce + cipher.doFinal(token.toByteArray()), Base64.NO_WRAP)).remove("gh_token").apply()
+            true
+        } catch (e: Exception) {
+            android.util.Log.e("GitHubUpgrader", "Saving encrypted GitHub token failed", e)
+            lastError = "Keystore error: ${e.javaClass.simpleName}: ${e.message ?: "unknown"}"
+            false
+        }
     }
-    fun hasToken(): Boolean = !readToken().isNullOrBlank()
+
+    fun read(prefs: SharedPreferences): String? {
+        return try {
+            val raw = Base64.decode(prefs.getString("gh_token_cipher", "") ?: return null, Base64.DEFAULT)
+            if (raw.size < 29) return null
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw.copyOfRange(0, 12)))
+            cipher.doFinal(raw.copyOfRange(12, raw.size)).toString(Charsets.UTF_8).takeIf { it.startsWith("github_pat_") }
+        } catch (e: Exception) {
+            android.util.Log.e("GitHubUpgrader", "Reading encrypted GitHub token failed", e)
+            null
+        }
+    }
+
+    fun has(prefs: SharedPreferences): Boolean = !read(prefs).isNullOrBlank()
+
+    private fun key(): java.security.Key {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? java.security.Key)?.let { return it }
+        val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
+        generator.init(android.security.keystore.KeyGenParameterSpec.Builder(ALIAS, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+}
+
+/** Changes are always proposed through a PR; the token itself lives in GitHubToken (Keystore-encrypted). */
+class GitHubUpgrader(private val context: Context, private val prefs: SharedPreferences, private val upgrades: UpgradeManager) {
+    data class Result(val ok: Boolean, val message: String, val prUrl: String = "")
+    private val owner = "mgsamir"; private val repo = "ai-assistant"
+
+    /** Reason the last saveToken() call failed, for showing the user the real cause instead of a generic message. */
+    val lastError: String? get() = GitHubToken.lastError
+
+    fun saveToken(token: String): Boolean = GitHubToken.save(prefs, token)
+    fun hasToken(): Boolean = GitHubToken.has(prefs)
 
     /** Draft exactly one new Kotlin source file, then open a PR only after the user tapped Approve. */
     fun draftAndApprove(id: String): Result {
@@ -54,7 +102,7 @@ class GitHubUpgrader(private val context: Context, private val prefs: SharedPref
     }
 
     fun approveAndOpenPullRequest(id: String): Result {
-        val token = readToken() ?: return Result(false, "GitHub token missing/invalid. Save a fine-grained token in secure settings first.")
+        val token = GitHubToken.read(prefs) ?: return Result(false, "GitHub token missing/invalid. Save a fine-grained token in secure settings first.")
         val proposal = upgrades.pending().firstOrNull { it.id == id } ?: return Result(false, "Pending upgrade request not found.")
         if (proposal.patchPath.isBlank() || proposal.patchContent.isBlank()) return Result(false, "Patch draft is required; approve through draftAndApprove.")
         if (!validRepoPath(proposal.patchPath)) return Result(false, "Patch path must be a relative app source path; rejected.")
@@ -79,21 +127,6 @@ class GitHubUpgrader(private val context: Context, private val prefs: SharedPref
         } catch (e: Exception) { Result(false, "GitHub request failed: ${e.javaClass.simpleName}") }
     }
 
-    private fun readToken(): String? {
-        return try {
-            val raw = Base64.decode(prefs.getString("gh_token_cipher", "") ?: return null, Base64.DEFAULT)
-            if (raw.size < 29) return null
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw.copyOfRange(0, 12)))
-            cipher.doFinal(raw.copyOfRange(12, raw.size)).toString(Charsets.UTF_8).takeIf { it.startsWith("github_pat_") }
-        } catch (_: Exception) { null }
-    }
-    private fun key(): java.security.Key {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(alias, null) as? java.security.Key)?.let { return it }
-        val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
-        generator.init(android.security.keystore.KeyGenParameterSpec.Builder(alias, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build())
-        return generator.generateKey()
-    }
     private fun validRepoPath(path: String) = !path.startsWith('/') && !path.contains("..") && !path.contains('\\') && path.startsWith("app/src/main/java/com/example/assistant/") && path.endsWith("Proposal.kt")
     private fun encodePath(path: String) = path.split('/').joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
     private fun api(path: String, token: String, method: String = "GET", body: JSONObject? = null): Pair<Int, String> {
