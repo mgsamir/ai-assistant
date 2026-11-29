@@ -18,13 +18,30 @@ class GitHubUpgrader(private val context: Context, private val prefs: SharedPref
     private val alias = "assistant.github.token.v1"
     private val owner = "mgsamir"; private val repo = "ai-assistant"
 
+    /** Reason the last saveToken() call failed, so the caller can show the real cause instead of a generic message. */
+    var lastSaveError: String? = null
+        private set
+
     fun saveToken(token: String): Boolean {
-        if (!token.startsWith("github_pat_") || token.length < 30) return false
+        lastSaveError = null
+        if (!token.startsWith("github_pat_") || token.length < 30) {
+            lastSaveError = "Token format galat hai -- fine-grained PAT \"github_pat_...\" se shuru hona chahiye aur kaafi lamba hona chahiye."
+            return false
+        }
         return try {
-            val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(128, nonce))
-            prefs.edit().putString("gh_token_cipher", Base64.encodeToString(nonce + cipher.doFinal(token.toByteArray()), Base64.NO_WRAP)).remove("gh_token").apply(); true
-        } catch (_: Exception) { false }
+            // AndroidKeyStore throws InvalidAlgorithmParameterException ("Caller-provided IV not
+            // permitted when encrypting") if we hand it our own nonce here -- it insists on picking
+            // the IV itself for ENCRYPT_MODE. So: init with no params, then read back cipher.iv (the
+            // IV Keystore actually generated) and store that alongside the ciphertext. Decryption is
+            // fine with an explicit IV, so readToken() below is unaffected.
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key())
+            val iv = cipher.iv
+            prefs.edit().putString("gh_token_cipher", Base64.encodeToString(iv + cipher.doFinal(token.toByteArray()), Base64.NO_WRAP)).remove("gh_token").apply(); true
+        } catch (e: Exception) {
+            android.util.Log.e("GitHubUpgrader", "Saving encrypted GitHub token failed", e)
+            lastSaveError = "Keystore error: ${e.javaClass.simpleName}: ${e.message ?: "unknown"}"
+            false
+        }
     }
     fun hasToken(): Boolean = !readToken().isNullOrBlank()
 
