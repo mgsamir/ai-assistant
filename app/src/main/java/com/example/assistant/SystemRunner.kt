@@ -43,15 +43,18 @@ class SystemRunner(private val context: Context, private val prefs: android.cont
         return Result(true, (dir.listFiles()?.take(200)?.joinToString("\n") { it.name } ?: "No files / permission unavailable").take(8000), SecurityManager.Level.SAFE)
     }
 
-    fun runLocal(command: String, confirmed: Boolean = false): Result {
-        val decision = SecurityManager.decide(command, context, prefs, confirmed)
+    // Note: there is deliberately no "confirmed" flag here any more. Whether a CONFIRM-level command
+    // is allowed to actually run is decided entirely inside SecurityManager, from its own pending,
+    // UI-verified approval store -- never from a boolean this (or any) caller passes in.
+    fun runLocal(command: String): Result {
+        val decision = SecurityManager.decide(command, context, prefs)
         memory.log("command_${decision.level.name.lowercase()}", command)
         if (decision.level == SecurityManager.Level.BLOCKED || decision.level == SecurityManager.Level.CONFIRM) return Result(false, decision.reason, decision.level)
         if (decision.command.size == 1) return when (decision.command[0]) { "battery" -> battery(); "wifi" -> network(); "storage" -> storage(); "apps" -> apps(); else -> runProcess(decision.command) }
         return runProcess(decision.command)
     }
-    fun runPc(command: String, confirmed: Boolean = false): Result {
-        val decision = SecurityManager.decide(command, context, prefs, confirmed)
+    fun runPc(command: String): Result {
+        val decision = SecurityManager.decide(command, context, prefs)
         memory.log("pc_command_${decision.level.name.lowercase()}", command)
         if (decision.level != SecurityManager.Level.SAFE) return Result(false, decision.reason, decision.level)
         val response = Lab.runCommand(prefs, command)

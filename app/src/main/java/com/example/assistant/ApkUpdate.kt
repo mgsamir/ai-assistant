@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 // GitHub Actions se naya APK banwana, uska status dekhna, download karke install prompt dikhana.
-// Token wahi "gh_token" hai jo Settings mein daalte ho (fine-grained: Contents + Actions = Read and write).
+// Token wahi encrypted "GitHub token" hai jo Settings mein daalte ho (fine-grained: Contents + Actions = Read and write).
 object ApkUpdate {
     private const val OWNER = "mgsamir"
     private const val REPO = "ai-assistant"

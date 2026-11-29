@@ -21,4 +21,16 @@ class SecurityManagerTest {
         assertFalse(SecurityManager.isAllowedPath("/etc/shadow", listOf("/sdcard/Download")))
         assertFalse(SecurityManager.isAllowedPath("/home/user/.ssh/id_rsa", listOf("/home/user")))
     }
+    @Test fun confirmCommandsStayBlockedUntilSeparatelyVerified() {
+        val cmd = "mkdir /sdcard/Download/test_${System.nanoTime()}"
+        // Re-asking the same command repeatedly, with no verification at all, must keep returning CONFIRM --
+        // there is no boolean a caller can pass to skip this.
+        assertEquals(SecurityManager.Level.CONFIRM, SecurityManager.decide(cmd).level)
+        assertEquals(SecurityManager.Level.CONFIRM, SecurityManager.decide(cmd).level)
+        // Only after the equivalent of a real, separate UI "Yes" tap does it proceed past CONFIRM.
+        SecurityManager.verifyConfirmation(cmd)
+        assertFalse(SecurityManager.Level.CONFIRM == SecurityManager.decide(cmd).level)
+        // The verified approval is single-use: asking again afterwards needs a fresh verification.
+        assertEquals(SecurityManager.Level.CONFIRM, SecurityManager.decide(cmd).level)
+    }
 }
