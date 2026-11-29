@@ -157,7 +157,7 @@ object Usage {
             }
         }
         if (simpleLines.isNotEmpty()) sb.append("\nNews/Search (aaj):\n").append(simpleLines.joinToString("\n"))
-        return if (sb.isBlank()) "Abhi tak aaj koi usage record nahi hua." else sb.toString().trim()
+        return if (sb.isBlank()) "No usage recorded today." else sb.toString().trim()
     }
 
     class Info(val frac: Float?, val text: String)

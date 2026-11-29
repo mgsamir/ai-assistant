@@ -14,14 +14,14 @@ class KnowledgeUpdater(private val upgrades: UpgradeManager, private val auditor
         if (results.isNullOrBlank()) return emptyList()
 
         val report = auditor.audit(auditReader)
-        val location = report.locationHint.ifBlank { "Naya module proposal; repo owner review required" }
+        val location = report.locationHint.ifBlank { "New module proposal; repo owner review required" }
         val upgrade = upgrades.propose(
             title = "Security knowledge update: $safeTopic",
             reason = "Public source suggests a defensive improvement related to: $safeTopic",
             description = results.take(1200) + "\nResearch is informational only; it is not executable and does not change policy.",
             risk = "External content is untrusted; verify claims, licensing, privacy, and whether it applies before merging.",
             location = location,
-            source = if (report.locationHint.isBlank()) "Internet se seekha" else "dono"
+            source = if (report.locationHint.isBlank()) UpgradeManager.SOURCE_INTERNET else UpgradeManager.SOURCE_BOTH
         )
         return listOf(upgrade)
     }

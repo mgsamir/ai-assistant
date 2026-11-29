@@ -60,11 +60,11 @@ object News {
     // query khaali ho to top headlines, nahi to us topic ki news. lang = "hi" ya "en"
     fun headlines(query: String, lang: String): String {
         if (Extra.gnews.isEmpty() && Extra.newsdata.isEmpty())
-            return "News API key nahi mili. Settings mein GNews ya NewsData.io ki key daalo."
+            return "No news API key. Add a GNews or NewsData.io key in Settings > API keys."
         val r1 = try { gnews(query, lang) } catch (e: Exception) { null }
         if (!r1.isNullOrBlank()) return r1
         val r2 = try { newsdata(query, lang) } catch (e: Exception) { null }
         if (!r2.isNullOrBlank()) return r2
-        return if (r1 == "" || r2 == "") "\"$query\" par koi news nahi mili abhi." else "News laane mein dikkat hui, thodi der baad try karo."
+        return if (r1 == "" || r2 == "") "No news found for \"$query\"." else "Couldn't load the news. Try again in a moment."
     }
 }

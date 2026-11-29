@@ -42,21 +42,21 @@ object Weather {
     }
 
     private fun desc(code: Int): Pair<String, String> = when (code) {
-        0 -> Pair("aasman saaf hai", "आसमान साफ है")
-        1, 2 -> Pair("halke badal hain", "हल्के बादल हैं")
-        3 -> Pair("badal chhaye hain", "बादल छाए हैं")
-        45, 48 -> Pair("kohra hai", "कोहरा है")
-        in 51..57 -> Pair("boondabaandi ho rahi hai", "बूंदाबांदी हो रही है")
-        in 61..67 -> Pair("baarish ho rahi hai", "बारिश हो रही है")
-        in 71..77 -> Pair("barfbaari ho rahi hai", "बर्फबारी हो रही है")
-        in 80..82 -> Pair("tez bauchhaaren pad rahi hain", "तेज़ बौछारें पड़ रही हैं")
-        in 95..99 -> Pair("aandhi-toofan hai", "आंधी-तूफान है")
-        else -> Pair("mausam mila-jula hai", "मौसम मिला-जुला है")
+        0 -> Pair("clear skies", "clear skies")
+        1, 2 -> Pair("partly cloudy", "partly cloudy")
+        3 -> Pair("overcast", "overcast")
+        45, 48 -> Pair("foggy", "foggy")
+        in 51..57 -> Pair("drizzle", "drizzle")
+        in 61..67 -> Pair("rain", "rain")
+        in 71..77 -> Pair("snow", "snow")
+        in 80..82 -> Pair("heavy showers", "heavy showers")
+        in 95..99 -> Pair("thunderstorm", "thunderstorm")
+        else -> Pair("mixed weather", "mixed weather")
     }
 
     fun today(city: String): Reply {
         if (city.isBlank()) {
-            return Reply("Kaun se shehar ka mausam bataoon?", "कौन से शहर का मौसम बताऊँ?")
+            return Reply("Kaun se shehar ka mausam bataoon?", "Kaun se shehar ka mausam bataoon?")
         }
         return try {
             val q = city.trim().lowercase()
@@ -76,9 +76,7 @@ object Weather {
                         URLEncoder.encode(city, "UTF-8")))
                 val arr = g.optJSONArray("results")
                 if (arr == null || arr.length() == 0) {
-                    return Reply(
-                        "$city naam ki jagah nahi mili. Paas ka koi bada shehar ya dweep batao",
-                        "$city नाम की जगह नहीं मिली। पास का कोई बड़ा शहर या द्वीप बताओ")
+                    return Reply("Couldn't find a place called $city. Try a nearby larger city.", "Couldn't find a place called $city. Try a nearby larger city.")
                 }
                 val p = arr.getJSONObject(0)
                 lat = p.getDouble("latitude")
@@ -102,10 +100,10 @@ object Weather {
             val mn = day.getJSONArray("temperature_2m_min").getDouble(0).roundToInt()
             val rain = day.getJSONArray("precipitation_probability_max").optInt(0)
             Reply(
-                "$nameEn mein abhi $t degree hai aur ${d.first}. Mehsoos $feels degree jaisa ho raha hai, umas $hum% aur hawa $wind km/h. " +
-                    "Aaj kam se kam $mn aur zyada se zyada $mx degree rahega, baarish ki sambhavna $rain%.",
-                "$nameHi में अभी $t डिग्री है और ${d.second}। महसूस $feels डिग्री जैसा हो रहा है, उमस $hum% और हवा $wind किमी प्रति घंटा। " +
-                    "आज कम से कम $mn और ज़्यादा से ज़्यादा $mx डिग्री रहेगा, बारिश की संभावना $rain%।")
+                "It's $t°C in $nameEn with ${d.first}. Feels like $feels°C, humidity $hum%, wind $wind km/h. " +
+                    "Today's low is $mn°C and high is $mx°C, with a $rain% chance of rain.",
+                "It's $t degrees in $nameEn with ${d.second}. Feels like $feels degrees, humidity $hum percent, wind $wind kilometres per hour. " +
+                    "Today's low is $mn and high is $mx degrees, with a $rain percent chance of rain.")
         } catch (e: Exception) {
             Reply("Couldn't get the weather. Check your internet connection.", "Couldn't get the weather. Check your internet connection.")
         }

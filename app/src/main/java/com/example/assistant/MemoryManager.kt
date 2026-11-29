@@ -70,7 +70,7 @@ class MemoryManager(private val prefs: SharedPreferences) {
         val existing = all.indexOfFirst { it.title.trim().equals(upgrade.title.trim(), true) && it.status == "pending" }
         val merged = if (existing >= 0) upgrade.copy(
             id = all[existing].id,
-            source = if (all[existing].source == upgrade.source) upgrade.source else "dono",
+            source = if (all[existing].source == upgrade.source) upgrade.source else UpgradeManager.SOURCE_BOTH,
             patchPath = upgrade.patchPath.ifBlank { all[existing].patchPath },
             patchContent = upgrade.patchContent.ifBlank { all[existing].patchContent }
         ) else upgrade.copy(id = upgrade.id.ifBlank { UUID.randomUUID().toString() })
@@ -100,7 +100,7 @@ class MemoryManager(private val prefs: SharedPreferences) {
             try {
                 val o = a.getJSONObject(i)
                 Upgrade(o.optString("id"), o.optString("title"), o.optString("reason"), o.optString("description"),
-                    o.optString("risk"), o.optString("location"), o.optString("source"), o.optString("status", "pending"),
+                    o.optString("risk"), o.optString("location"), UpgradeManager.normalizeSource(o.optString("source")), o.optString("status", "pending"),
                     o.optString("patchPath"), o.optString("patchContent"))
             } catch (_: Exception) { null }
         }

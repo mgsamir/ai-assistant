@@ -27,7 +27,7 @@ object GitHubToken {
     fun save(prefs: SharedPreferences, token: String): Boolean {
         lastError = null
         if (!token.startsWith("github_pat_") || token.length < 30) {
-            lastError = "Token format galat hai -- fine-grained PAT \"github_pat_...\" se shuru hona chahiye aur kaafi lamba hona chahiye."
+            lastError = "Invalid token format. Use a fine-grained personal access token that starts with \"github_pat_\"."
             return false
         }
         return try {
@@ -95,11 +95,30 @@ class GitHubUpgrader(private val context: Context, private val prefs: SharedPref
         val prompt = "Create one small, self-contained Kotlin source file for this defensive Android assistant proposal. Return ONLY Kotlin source, no markdown or explanation. Never include secrets, network scanning beyond user-owned targets, shell execution, file writes, permissions escalation, or automatic allowlist changes. Proposal title=${proposal.title}; reason=${proposal.reason}; description=${proposal.description}; intended location=${proposal.location}; target file=$path. Keep under 120 lines and expose a pure helper/data type only; do not make network/API calls or execute actions."
         val route = ModelRouter.route("security audit code proposal")
         val hasKey: (String) -> Boolean = { key -> when (key) { "GROQ_KEY" -> Extra.groq.isNotBlank(); "OPENROUTER_KEY" -> Extra.openrouter.isNotBlank(); "GEMINI_API_KEY" -> Keys.get(prefs).isNotBlank(); else -> false } }
-        return ModelRouter.firstSuccessful(route.copy(tier = ModelRouter.Tier.DEEP, choices = route.choices.filter { it.provider == "groq" || it.provider == "openrouter" }), hasKey) { choice ->
-            Providers.chatWith(choice.provider, choice.model, "You draft small safe code for a user-reviewed PR. Output only source code.", emptyList(), prompt)
-                ?.trim()?.removePrefix("```kotlin")?.removePrefix("```")?.removeSuffix("```")?.trim()
-        }?.takeIf { it.isNotBlank() && it.length <= 16_000 && it.lines().size <= 140 && !it.contains("BuildConfig.*KEY") }
+        val system = "You draft small safe code for a user-reviewed PR. Output only source code."
+        // Groq/OpenRouter first, then Gemini -- so a user with only a Gemini key can still draft upgrades.
+        val candidates = route.choices.filter { it.provider in setOf("groq", "openrouter", "gemini") }
+            .sortedBy { if (it.provider == "gemini") 1 else 0 }
+        return ModelRouter.firstSuccessful(route.copy(tier = ModelRouter.Tier.DEEP, choices = candidates), hasKey) { choice ->
+            val raw = if (choice.provider == "gemini") Providers.geminiChat(Keys.get(prefs), choice.model, system, prompt)
+                else Providers.chatWith(choice.provider, choice.model, system, emptyList(), prompt)
+            raw?.trim()?.removePrefix("```kotlin")?.removePrefix("```")?.removeSuffix("```")?.trim()
+        }?.takeIf { it.isNotBlank() && it.length <= 16_000 && it.lines().size <= 140 && !leaksSecrets(it) }
     }
+
+    /** Real regex checks (the old contains("BuildConfig.*KEY") was a literal string and never matched). */
+    private val secretPatterns = listOf(
+        Regex("""BuildConfig\s*\.\s*\w*(KEY|TOKEN|SECRET)\w*""", RegexOption.IGNORE_CASE),
+        Regex("""\b(Api)?Keys\s*\.\s*(get|has|all)\b"""),
+        Regex("""\bExtra\s*\.\s*\w+"""),
+        Regex("""GitHubToken\s*\.\s*read"""),
+        Regex("""gh_token"""),
+        Regex("""AIza[0-9A-Za-z_\-]{20,}"""),            // Google API key
+        Regex("""\bgsk_[0-9A-Za-z]{20,}"""),             // Groq key
+        Regex("""\bsk-(or-)?[0-9A-Za-z_\-]{20,}"""),     // OpenRouter / OpenAI-style key
+        Regex("""github_pat_[0-9A-Za-z_]{20,}|\bghp_[0-9A-Za-z]{20,}""")
+    )
+    private fun leaksSecrets(code: String) = secretPatterns.any { it.containsMatchIn(code) }
 
     private fun draftPath(title: String): String {
         val slug = title.split(Regex("[^A-Za-z0-9]+" )).filter { it.isNotBlank() }.joinToString("") { it.replaceFirstChar(Char::uppercase) }.take(40).ifBlank { "ReviewedUpgrade" }

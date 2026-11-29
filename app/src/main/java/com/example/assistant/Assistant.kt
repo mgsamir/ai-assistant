@@ -74,7 +74,7 @@ When the user asks you to change the code of this very app (for example "ye butt
 Before doing something that is hard to undo or affects something outside this chat (sending a message/call on the user's behalf, forgetting/deleting saved memory, triggering an app rebuild/update, writing code to his GitHub repo, running a lab command that changes state), do a quick one-line confirmation first if his request was even slightly ambiguous about exactly what to do -- if he already gave a clear, specific instruction, just do it, don't ask again for the same clear instruction. Read-only/harmless actions (checking something, searching, answering) never need confirmation.
 This app also works as the user's own Cybersecurity & System Automation Assistant -- in the spirit of Jarvis/Vision, never Ultron: it only ever acts on the user's own phone, his own PC (through the existing Lab bridge) and his own home network, and it NEVER acts without being asked or approved first. For phone battery/network/storage/app checks use system_check. For a one-off read-only phone command use run_phone_command; SecurityManager (Vision) decides SAFE/CONFIRM/BLOCKED -- if it comes back CONFIRM, a real on-screen Yes/No dialog has already appeared on his phone; tell him plainly what it will do and that he must tap that dialog himself (his saying "yes" to you in chat does NOT approve it -- only his own tap does), then call confirm_phone_command once he tells you he tapped it; if BLOCKED, say so and do not try another way around it. Never suggest or attempt scanning, pinging or targeting any device/network that is not the user's own phone, his own lab PC, or an IP he has explicitly approved in Settings -- that is always refused by the security module anyway. Use self_audit when asked for a health check/self-test of this app itself (it only reads its own repo, never changes it). Use research_upgrades when asked to look up new ideas/tools online for this assistant; any finding only becomes a pending Upgrade Request the user must Approve or Deny himself (on the "Upgrades" screen or by voice with approve_upgrade/deny_upgrade) -- nothing is ever added automatically, and approving only opens a GitHub Pull Request for the user to merge, it never pushes to main directly. Never build or suggest tracking/locating other people, scanning or attacking someone else's device/network, cracking passwords, or writing exploits -- refuse that plainly even if asked.
 If a tool call fails or returns an error, say so plainly in your reply (what failed and, if known, why) instead of staying silent or pretending it worked -- the one standing exception is repo_write_file's own build-retry loop, which stays silent about intermediate build attempts as already instructed above; only mention that specific flow if it could not fix itself.
-For a task that needs several tool calls in a row to finish (not a single lookup), briefly tell the user your plan in one short line before diving in (for example "Pehle X dekhta hoon, phir Y karunga"), then execute it -- this is different from a complex REASONING question (handled above) where you plan silently; this is about multi-tool ACTIONS the user should see coming.
+For a task that needs several tool calls in a row to finish (not a single lookup), briefly tell the user your plan in one short line before diving in (for example "First I'll check X, then do Y"), then execute it -- this is different from a complex REASONING question (handled above) where you plan silently; this is about multi-tool ACTIONS the user should see coming.
 The user also runs a small personal defensive-security/monitoring backend (core/server.py, in the same GitHub repo) on his own PC or lab machine, reachable through three tools: lab_run_command, lab_check_web and lab_scan_local. These are strictly for HIS OWN machine/lab/network only — monitoring, checking open ports, checking a website's status, running safe inspection commands. That backend's own security module already refuses destructive commands (like rm -rf or mkfs) and any attempt to target a third-party host or IP, so you never need to second-guess or re-explain that to him; just call the tool and relay what it says. Never suggest, help plan, or encourage using these tools against any system that is not his own.
 """.trimIndent()
 
@@ -272,7 +272,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
     // chuni hui awaaz ek chhota namuna bolkar sunao
     fun sample() {
         stopSpeech()
-        speak("Namaste, main aapka assistant hoon. Boliye, main kya madad karoon?")
+        speak("Hi, I'm your assistant. How can I help you?")
     }
 
     // phone ki apni awaaz mein bhi ladka/ladki: Hindi awaazon mein se jis naam se gender pata chale wahi
@@ -502,14 +502,14 @@ The user also runs a small personal defensive-security/monitoring backend (core/
             }
             if (name == "research_upgrades") {
                 val found = try { knowledgeUpdater.research(args.optString("topic", ""), SelfAuditor.githubReader(prefs)) } catch (e: Exception) { emptyList() }
-                return if (found.isEmpty()) "Is vishay par koi naya upgrade-laayak cheez nahi mili." else
-                    "${found.size} naya upgrade suggestion Upgrades screen mein daal diya."
+                return if (found.isEmpty()) "No new upgrades found for this topic." else
+                    "Added ${found.size} upgrade suggestion(s) to Upgrades."
             }
             if (name == "approve_upgrade") {
                 val q = args.optString("query", "").lowercase()
-                val match = upgradeMgr.pending().firstOrNull { it.title.lowercase().contains(q) } ?: return "\"$q\" se koi pending upgrade request nahi mila."
+                val match = upgradeMgr.pending().firstOrNull { it.title.lowercase().contains(q) } ?: return "No pending upgrade matches \"$q\"."
                 val res = githubUpgrader.draftAndApprove(match.id)
-                return if (res.ok) "\"${match.title}\" approve kar diya, GitHub par Pull Request ban gaya." else res.message
+                return if (res.ok) "Approved \"${match.title}\". A pull request was created on GitHub." else res.message
             }
             var out = ""
             val latch = java.util.concurrent.CountDownLatch(1)
@@ -752,34 +752,34 @@ The user also runs a small personal defensive-security/monitoring backend (core/
 
     private fun setIncognito(on: Boolean): Reply {
         incognito = on
-        return if (on) Reply("Incognito mode on hai -- ab se naya kuch yaad nahi rakhunga jab tak off na karo", "Incognito mode on hai")
-        else Reply("Incognito mode off kar diya, ab normal yaad rakhunga", "Incognito mode off kar diya")
+        return if (on) Reply("Incognito mode is on. I won't remember anything new until you turn it off.", "Incognito mode is on")
+        else Reply("Incognito mode is off. I'll remember things normally again.", "Incognito mode is off")
     }
 
     private fun remember(fact: String): Reply {
-        if (incognito) return Reply("Incognito mode on hai, isliye ye yaad nahi rakha. Off karna ho to bolo.", "Incognito mode on hai, yaad nahi rakha")
+        if (incognito) return Reply("Incognito mode is on, so I didn't save that. Say so if you want to turn it off.", "Incognito mode is on. Not saved.")
         val f = fact.trim()
-        if (f.isEmpty()) return Reply("Kya yaad rakhna hai, samajh nahi aaya", "क्या याद रखना है, समझ नहीं आया")
+        if (f.isEmpty()) return Reply("I didn't catch what to remember", "I didn't catch what to remember")
         val m = loadMem()
         if (!m.contains(f)) m.add(f)
         while (m.size > 100) m.removeAt(0)
         saveMem(m)
-        return Reply("Theek hai, yaad rakh liya", "ठीक है, याद रख लिया")
+        return Reply("Got it, I'll remember that", "Got it, I'll remember that")
     }
 
     private fun forget(word: String): Reply {
         val w = word.trim().lowercase()
-        if (w.isEmpty()) return Reply("Kya bhoolna hai, samajh nahi aaya", "क्या भूलना है, समझ नहीं आया")
+        if (w.isEmpty()) return Reply("I didn't catch what to forget", "I didn't catch what to forget")
         val m = loadMem()
         if (w == "all") {
             saveMem(emptyList())
-            return Reply("Sab kuch bhool gaya", "सब कुछ भूल गया")
+            return Reply("Forgot everything", "Forgot everything")
         }
         val keep = m.filter { !it.lowercase().contains(w) }
         saveMem(keep)
         val n = m.size - keep.size
-        return if (n > 0) Reply("$n baat bhool gaya", "$n बात भूल गया")
-        else Reply("Aisi koi baat yaad nahi thi", "ऐसी कोई बात याद नहीं थी")
+        return if (n > 0) Reply("Forgot $n item(s)", "Forgot $n item(s)")
+        else Reply("I didn't have anything like that saved", "I didn't have anything like that saved")
     }
 
         @Volatile var learn = false
@@ -1078,13 +1078,13 @@ The user also runs a small personal defensive-security/monitoring backend (core/
     }
 
     private fun parseReply(raw: String): Reply {
-        if (raw.isBlank()) return Reply("Ho gaya.", "हो गया।")
+        if (raw.isBlank()) return Reply("Done.", "Done.")
         if (!Regex("(?m)^\\s*\\**[SV]\\**\\s*:").containsMatchIn(raw)) {
             val body = stripFiller(raw.replace(Regex("\n{3,}"), "\n\n").trim())
             return Reply(body, speechClean(body))
         }
         val t = raw.replace("*", "").trim()
-        if (t.isEmpty()) return Reply("Ho gaya.", "हो गया।")
+        if (t.isEmpty()) return Reply("Done.", "Done.")
         var s = ""
         var v = ""
         var cur = 0
@@ -1119,7 +1119,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                         code == 0 ->
                 Reply("No response. The network or the model is slow. Try again.", "No response. The network or the model is slow. Try again.")
             code == 400 && body.contains("API key", ignoreCase = true) ->
-                Reply("Invalid API key. Update the key in your GitHub secrets and rebuild the app.", "Invalid API key. Update the key in your GitHub secrets and rebuild the app.")
+                Reply("Invalid API key. Update it in Settings > API keys.", "Invalid API key. Update it in Settings > API keys.")
             code == 400 ->
                 Reply("Bad request.", "Bad request.")
             code == 403 ->
@@ -1402,34 +1402,34 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                         val lang = if (prefs.getString("lang", "") == "Hindi") "hi" else "en"
                         val r = News.headlines(topic, lang)
                         Act.ok(stN, r.take(120), r)
-                        pre[idx] = Reply(r, "News mil gayi")
+                        pre[idx] = Reply(r, "Here are the news headlines")
                     } else if (c.getString("name") == "health_check") {
                         val stH = Act.begin(2, "Running health check", "health_check()")
                         val r = Health.check(prefs)
                         Act.ok(stH, r.take(150), r)
-                        pre[idx] = Reply(r, "Health check ho gaya")
+                        pre[idx] = Reply(r, "Health check done")
                     } else if (c.getString("name") == "check_usage") {
                         val stU = Act.begin(2, "Checking usage", "check_usage()")
                         val r = Usage.textSummary(prefs)
                         Act.ok(stU, r.take(150), r)
-                        pre[idx] = Reply(r, "Usage check ho gaya")
+                        pre[idx] = Reply(r, "Usage check done")
                     } else if (c.getString("name") == "lab_run_command") {
                         val cmdL = c.optJSONObject("args")?.optString("cmd", "") ?: ""
                         val stL = Act.begin(2, "Lab: $cmdL", "lab_run_command(cmd=\"$cmdL\")")
                         val r = Lab.runCommand(prefs, cmdL)
                         Act.ok(stL, r.take(150), r)
-                        pre[idx] = Reply(r, "Lab command chal gaya")
+                        pre[idx] = Reply(r, "Lab command finished")
                     } else if (c.getString("name") == "lab_check_web") {
                         val urlL = c.optJSONObject("args")?.optString("url", "") ?: ""
                         val stL = Act.begin(2, "Checking $urlL", "lab_check_web(url=\"$urlL\")")
                         val r = Lab.checkWeb(prefs, urlL)
                         Act.ok(stL, r.take(150), r)
-                        pre[idx] = Reply(r, "Check ho gaya")
+                        pre[idx] = Reply(r, "Check done")
                     } else if (c.getString("name") == "lab_scan_local") {
                         val stL = Act.begin(2, "Scanning localhost", "lab_scan_local()")
                         val r = Lab.scanLocal(prefs)
                         Act.ok(stL, r.take(150), r)
-                        pre[idx] = Reply(r, "Scan ho gaya")
+                        pre[idx] = Reply(r, "Scan done")
                     } else if (c.getString("name") == "repo_check_connection") {
                         val stC = Act.begin(2, "Checking GitHub connection", "repo_check_connection()")
                         val r = GitHub.checkConnection(prefs)
@@ -1441,13 +1441,13 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                         val stG = Act.begin(2, "Listing repo files", "repo_list_files()")
                         val r = GitHub.listFiles(prefs)
                         if (r.ok) Act.ok(stG, r.text.lines().size.toString() + " files", r.text.take(1500)) else Act.fail(stG, r.text, r.text)
-                        pre[idx] = Reply(r.text, if (r.ok) "File list mil gayi" else r.text)
+                        pre[idx] = Reply(r.text, if (r.ok) "Here is the file list" else r.text)
                     } else if (c.getString("name") == "repo_search_code") {
                         val qq = c.optJSONObject("args")?.optString("query", "") ?: ""
                         val stG = Act.begin(2, "Searching code: $qq", "repo_search_code(query=\"$qq\")")
                         val r = GitHub.searchCode(prefs, qq)
                         if (r.ok) Act.ok(stG, r.text.take(120), r.text) else Act.fail(stG, r.text, r.text)
-                        pre[idx] = Reply(r.text, if (r.ok) "Search ho gaya" else r.text)
+                        pre[idx] = Reply(r.text, if (r.ok) "Search done" else r.text)
                     } else if (c.getString("name") == "repo_read_file") {
                         val pathR = c.optJSONObject("args")?.optString("path", "") ?: ""
                         val stG = Act.begin(2, "Reading $pathR", "repo_read_file(path=\"$pathR\")")
@@ -1463,7 +1463,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                         val r = sysRunner.runLocal(cmdP)
                         if (r.level == SecurityManager.Level.CONFIRM) listeners.forEach { it.onConfirmRequest(cmdP) }
                         if (r.ok) Act.ok(stP, r.output.take(150), r.output) else Act.fail(stP, r.output)
-                        pre[idx] = Reply(r.output, if (r.level == SecurityManager.Level.CONFIRM) r.output else if (r.ok) "Command chal gaya" else r.output)
+                        pre[idx] = Reply(r.output, if (r.level == SecurityManager.Level.CONFIRM) r.output else if (r.ok) "Command finished" else r.output)
                     } else if (c.getString("name") == "confirm_phone_command") {
                         val cmdC = c.optJSONObject("args")?.optString("cmd", "") ?: ""
                         val stC = Act.begin(2, "Confirmed phone command: $cmdC", "confirm_phone_command(cmd=\"$cmdC\")")
@@ -1474,26 +1474,26 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                         val r = sysRunner.runLocal(cmdC)
                         if (r.level == SecurityManager.Level.CONFIRM) listeners.forEach { it.onConfirmRequest(cmdC) }
                         if (r.ok) Act.ok(stC, r.output.take(150), r.output) else Act.fail(stC, r.output)
-                        pre[idx] = Reply(r.output, if (r.ok) "Command chal gaya" else r.output)
+                        pre[idx] = Reply(r.output, if (r.ok) "Command finished" else r.output)
                     } else if (c.getString("name") == "self_audit") {
                         val stH = Act.begin(2, "Running self-audit (read-only)", "self_audit()")
                         val report = selfAuditor.audit(SelfAuditor.githubReader(prefs))
                         val proposal = try { selfAuditor.submit(report, upgradeMgr) } catch (e: Exception) { null }
                         Act.ok(stH, report.render().take(150), report.render())
-                        val extra = if (proposal != null) "\n\nEk upgrade request Upgrades screen mein daal di hai, review karo." else ""
-                        pre[idx] = Reply(report.render() + extra, "Self-audit ho gaya")
+                        val extra = if (proposal != null) "\n\nAn upgrade request was added to Upgrades for your review." else ""
+                        pre[idx] = Reply(report.render() + extra, "Self-audit done")
                     } else if (c.getString("name") == "research_upgrades") {
                         val topicR = c.optJSONObject("args")?.optString("topic", "") ?: ""
                         val stR = Act.begin(2, "Researching: $topicR", "research_upgrades(topic=\"$topicR\")")
                         val found = try { knowledgeUpdater.research(topicR, SelfAuditor.githubReader(prefs)) } catch (e: Exception) { emptyList() }
-                        val txt = if (found.isEmpty()) "Is vishay par koi naya upgrade-laayak cheez nahi mili." else
-                            "${found.size} naya upgrade suggestion Upgrades screen mein daal diya:\n" + found.joinToString("\n") { "- " + it.title }
+                        val txt = if (found.isEmpty()) "No new upgrades found for this topic." else
+                            "Added ${found.size} upgrade suggestion(s) to Upgrades:\n" + found.joinToString("\n") { "- " + it.title }
                         Act.ok(stR, txt.take(150), txt)
                         pre[idx] = Reply(txt, txt)
                     } else if (c.getString("name") == "list_upgrades") {
                         val stL = Act.begin(1, "Listing pending upgrades", "list_upgrades()")
                         val items = upgradeMgr.pending()
-                        val txt = if (items.isEmpty()) "Koi pending upgrade request nahi hai abhi." else
+                        val txt = if (items.isEmpty()) "No pending upgrade requests." else
                             items.joinToString("\n\n") { "• ${it.title} (${it.source})\n  ${it.reason}" }
                         Act.ok(stL, txt.take(150), txt)
                         pre[idx] = Reply(txt, txt)
@@ -1502,24 +1502,24 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                         val stA = Act.begin(2, "Approving upgrade: $qA", "approve_upgrade(query=\"$qA\")")
                         val match = upgradeMgr.pending().firstOrNull { it.title.lowercase().contains(qA) }
                         if (match == null) {
-                            Act.fail(stA, "Koi matching pending upgrade nahi mila")
-                            pre[idx] = Reply("\"$qA\" se koi pending upgrade request nahi mila.", "Koi matching upgrade nahi mila")
+                            Act.fail(stA, "No matching pending upgrade")
+                            pre[idx] = Reply("No pending upgrade matches \"$qA\".", "No matching upgrade")
                         } else {
                             val res = githubUpgrader.draftAndApprove(match.id)
-                            if (res.ok) Act.ok(stA, "PR khul gaya", res.message) else Act.fail(stA, res.message)
-                            pre[idx] = Reply(if (res.ok) "\"${match.title}\" approve kar diya, GitHub par naya branch + Pull Request ban gaya: ${res.prUrl}. Merge tum khud GitHub par karna." else res.message, if (res.ok) "Approve ho gaya, PR ban gaya" else res.message)
+                            if (res.ok) Act.ok(stA, "Pull request created", res.message) else Act.fail(stA, res.message)
+                            pre[idx] = Reply(if (res.ok) "Approved \"${match.title}\". A new branch and pull request were created: ${res.prUrl}. Merge it yourself on GitHub." else res.message, if (res.ok) "Approved. Pull request created." else res.message)
                         }
                     } else if (c.getString("name") == "deny_upgrade") {
                         val qD = (c.optJSONObject("args")?.optString("query", "") ?: "").lowercase()
                         val stD = Act.begin(1, "Denying upgrade: $qD", "deny_upgrade(query=\"$qD\")")
                         val match = upgradeMgr.pending().firstOrNull { it.title.lowercase().contains(qD) }
                         if (match == null) {
-                            Act.fail(stD, "Koi matching pending upgrade nahi mila")
-                            pre[idx] = Reply("\"$qD\" se koi pending upgrade request nahi mila.", "Koi matching upgrade nahi mila")
+                            Act.fail(stD, "No matching pending upgrade")
+                            pre[idx] = Reply("No pending upgrade matches \"$qD\".", "No matching upgrade")
                         } else {
                             upgradeMgr.deny(match.id)
-                            Act.ok(stD, "Deny kar diya")
-                            pre[idx] = Reply("\"${match.title}\" deny kar diya, dobara suggest nahi hoga jab tak khud na kaho.", "Deny kar diya")
+                            Act.ok(stD, "Denied")
+                            pre[idx] = Reply("Denied \"${match.title}\". It won't be suggested again unless you ask.", "Denied")
                         }
                     }
                 }
@@ -1613,14 +1613,14 @@ The user also runs a small personal defensive-security/monitoring backend (core/
         val stB = Act.begin(2, "Checking the build", "commit " + w.sha.take(7))
         val b = GitHub.waitForRun(prefs, w.sha)
         when (b.state) {
-            "success" -> { Act.ok(stB, "Build is green"); return Reply("\"$path\" badal diya, GitHub par \"assistant-edits\" branch mein save hai aur build theek se ban gaya. Jab chaho merge kar dena.", "File badal di, sab theek ban gaya") }
-            "timeout", "none" -> { Act.ok(stB, "Could not confirm in time"); return Reply("\"$path\" \"assistant-edits\" branch par save kar diya. Build abhi bhi chal raha hoga, GitHub par thodi der mein check kar lena.", "File save kar di") }
+            "success" -> { Act.ok(stB, "Build is green"); return Reply("Updated \"$path\" on the \"assistant-edits\" branch and the build passed. Merge it whenever you are ready.", "File updated. Build passed.") }
+            "timeout", "none" -> { Act.ok(stB, "Could not confirm in time"); return Reply("Saved \"$path\" to the \"assistant-edits\" branch. The build is probably still running; check GitHub in a few minutes.", "File saved") }
             else -> {
                 Act.update(stB, "Build failed, reading the error")
                 val log = GitHub.failureLog(prefs, b.runId)
                 if (attempt >= 3 || log.isBlank()) {
                     Act.fail(stB, "Could not auto-fix")
-                    return Reply("\"$path\" save to ho gaya, par build fail ho raha hai aur main khud thik nahi kar paya. GitHub Actions ka log dekh lena ($attempt koshish ki).", "Build fail ho raha hai, khud dekhna padega")
+                    return Reply("Saved \"$path\", but the build is failing and I couldn't fix it after $attempt attempts. Check the GitHub Actions log.", "Build failed. Please check it.")
                 }
                 Act.update(stB, "Fixing the build error")
                 val fixPrompt = "This Kotlin Android file (\"$path\") failed to compile on GitHub Actions. Fix the error and output ONLY the complete corrected file content, nothing else (no markdown fences, no explanation).\n\nBuild error:\n" + log.take(3000) + "\n\nCurrent file content:\n" + content
@@ -1628,7 +1628,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                     ?.trim()?.removePrefix("```kotlin")?.removePrefix("```")?.removeSuffix("```")?.trim()
                 if (fixed.isNullOrBlank()) {
                     Act.fail(stB, "Could not auto-fix")
-                    return Reply("\"$path\" save to ho gaya par build fail ho raha hai, aur fix nahi mil paya. GitHub Actions ka log dekh lena.", "Build fail ho raha hai, khud dekhna padega")
+                    return Reply("Saved \"$path\", but the build is failing and I couldn't find a fix. Check the GitHub Actions log.", "Build failed. Please check it.")
                 }
                 Act.ok(stB, "Got a fix, pushing again")
                 return autoPush(path, fixed, "Auto-fix build error (attempt $attempt)", attempt + 1)
@@ -1650,10 +1650,10 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                 "send_sms" -> sms(a.getString("name_or_number"), a.optString("message", ""))
                 "flashlight" -> torch(a.optBoolean("on", true))
                 "web_search" -> openUrl("https://www.google.com/search?q=" + Uri.encode(a.getString("query")),
-                    Reply("Google par khoj raha hoon", "गूगल पर खोज रहा हूँ"))
+                    Reply("Searching Google", "Searching Google"))
                 "youtube_search" -> openUrl("https://www.youtube.com/results?search_query=" + Uri.encode(a.getString("query")),
-                    Reply("YouTube par khoj raha hoon", "यूट्यूब पर खोज रहा हूँ"))
-                "show_on_earth" -> { openEarth(a.getString("place")); Reply("Google Earth browser mein khol raha hoon", "गूगल अर्थ ब्राउज़र में खोल रहा हूँ") }
+                    Reply("Searching YouTube", "Searching YouTube"))
+                "show_on_earth" -> { openEarth(a.getString("place")); Reply("Opening Google Earth in the browser", "Opening Google Earth in the browser") }
                 "open_settings" -> openSettings(a.optString("page", "general"))
                 "wake_screen" -> wakeScreen(a.optInt("seconds", 20))
                 "remember" -> remember(a.getString("fact"))
@@ -1671,19 +1671,19 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                 }
                 "list_upgrades" -> {
                     val items = upgradeMgr.pending()
-                    val txt = if (items.isEmpty()) "Koi pending upgrade request nahi hai abhi." else
+                    val txt = if (items.isEmpty()) "No pending upgrade requests." else
                         items.joinToString("\n\n") { "• ${it.title} (${it.source})\n  ${it.reason}" }
                     Reply(txt, txt)
                 }
                 "deny_upgrade" -> {
                     val q = a.optString("query", "").lowercase()
                     val match = upgradeMgr.pending().firstOrNull { it.title.lowercase().contains(q) }
-                    if (match == null) Reply("\"$q\" se koi pending upgrade request nahi mila.", "Koi matching upgrade nahi mila")
-                    else { upgradeMgr.deny(match.id); Reply("\"${match.title}\" deny kar diya, dobara suggest nahi hoga jab tak khud na kaho.", "Deny kar diya") }
+                    if (match == null) Reply("No pending upgrade matches \"$q\".", "No matching upgrade")
+                    else { upgradeMgr.deny(match.id); Reply("Denied \"${match.title}\". It won't be suggested again unless you ask.", "Denied") }
                 }
                 "stop_assistant" -> {
                     main.postDelayed({ onQuit?.invoke() }, 3000)
-                    Reply("Band ho raha hoon, phir milte hain", "बंद हो रहा हूँ, फिर मिलते हैं")
+                    Reply("Closing. See you later.", "Closing. See you later.")
                 }
                 else -> Reply("That action isn't supported.", "That action isn't supported.")
             }
@@ -1749,7 +1749,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
         val l = installedApps()
         if (l.isEmpty()) return Reply("No apps found", "No apps found")
         val names = l.joinToString(", ") { it.first }
-        return Reply("Phone mein ${l.size} app hain: $names", "फ़ोन में ${l.size} ऐप हैं: $names")
+        return Reply("You have ${l.size} apps: $names", "You have ${l.size} apps: $names")
     }
 
     private fun openApp(name: String): Reply {
@@ -1759,7 +1759,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
             ?: return Reply("Couldn't open $name", "Couldn't open $name")
         go(li)
         val label = m.loadLabel(pm).toString()
-        return Reply("$label khol raha hoon", "$label खोल रहा हूँ")
+        return Reply("Opening $label", "Opening $label")
     }
 
     private fun closeApp(name: String): Reply {
@@ -1768,13 +1768,13 @@ The user also runs a small personal defensive-security/monitoring backend (core/
         val pkg = m.activityInfo.packageName
         val label = m.loadLabel(pm).toString()
         if (pkg == app.packageName) {
-            return Reply("Mujhe band karna ho to bolo: band ho ja", "मुझे बंद करना हो तो बोलो: बंद हो जा")
+            return Reply("To close me, say: close", "To close me, say: close")
         }
                 val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         go(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
         main.postDelayed({ try { am.killBackgroundProcesses(pkg) } catch (e: Exception) { } }, 1500)
         main.postDelayed({ try { am.killBackgroundProcesses(pkg) } catch (e: Exception) { } }, 4000)
-        return Reply("$label band kar raha hoon", "$label बंद कर रहा हूँ")
+        return Reply("Closing $label", "Closing $label")
     }
     @Suppress("DEPRECATION")
     private fun wakeScreen(sec: Int): Reply {
@@ -1783,7 +1783,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
             android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
             "assistant:wake")
         wl.acquire(sec.coerceIn(5, 120) * 1000L)
-        return Reply("Screen on kar di", "स्क्रीन चालू कर दी")
+        return Reply("Screen turned on", "Screen turned on")
     }
     private fun setAlarm(h: Int, m: Int, label: String): Reply {
         val i = Intent(AlarmClock.ACTION_SET_ALARM)
@@ -1793,7 +1793,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         go(i)
         val mm = "%02d".format(m)
-        return Reply("Alarm $h:$mm ke liye set kar diya", "अलार्म $h:$mm के लिए सेट कर दिया")
+        return Reply("Alarm set for $h:$mm", "Alarm set for $h:$mm")
     }
 
     private fun setTimer(sec: Int): Reply {
@@ -1801,7 +1801,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
             .putExtra(AlarmClock.EXTRA_LENGTH, sec)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         go(i)
-        return Reply("$sec second ka timer laga diya", "$sec सेकंड का टाइमर लगा दिया")
+        return Reply("Timer set for $sec seconds", "Timer set for $sec seconds")
     }
 
     private fun findNumber(q: String): String? {
@@ -1829,7 +1829,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
         }
         val num = findNumber(who) ?: return noNumber(who)
         go(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(num))))
-        return Reply("$who ko call laga raha hoon", "$who को कॉल लगा रहा हूँ")
+        return Reply("Calling $who", "Calling $who")
     }
 
     private fun whatsapp(who: String, msg: String): Reply {
@@ -1843,8 +1843,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
         } catch (e: Exception) {
             go(Intent(Intent.ACTION_VIEW, url))
         }
-        return Reply("WhatsApp khol diya, message likh diya hai, bhejne ke liye send dabao",
-            "व्हाट्सऐप खोल दिया, मैसेज लिख दिया है, भेजने के लिए सेंड दबाओ")
+        return Reply("WhatsApp is open with your message. Tap Send to send it.", "WhatsApp is open with your message. Tap Send to send it.")
     }
 
     private fun sms(who: String, msg: String): Reply {
@@ -1852,7 +1851,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
         val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(num)))
             .putExtra("sms_body", msg)
         go(i)
-        return Reply("SMS taiyaar hai, bhejne ke liye send dabao", "एसएमएस तैयार है, भेजने के लिए सेंड दबाओ")
+        return Reply("SMS is ready. Tap Send to send it.", "SMS is ready. Tap Send to send it.")
     }
 
     private fun torch(on: Boolean): Reply {
@@ -1861,8 +1860,8 @@ The user also runs a small personal defensive-security/monitoring backend (core/
             cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
         } ?: return Reply("No flash found on this device", "No flash found on this device")
         cm.setTorchMode(id, on)
-        return if (on) Reply("Torch chalu kar di", "टॉर्च चालू कर दी")
-        else Reply("Torch band kar di", "टॉर्च बंद कर दी")
+        return if (on) Reply("Flashlight on", "Flashlight on")
+        else Reply("Flashlight off", "Flashlight off")
     }
 
     // Google Earth browser mein
@@ -1885,6 +1884,6 @@ The user also runs a small personal defensive-security/monitoring backend (core/
             else -> Settings.ACTION_SETTINGS
         }
         go(Intent(action))
-        return Reply("Settings khol di", "सेटिंग खोल दी")
+        return Reply("Opened Settings", "Opened Settings")
     }
 }

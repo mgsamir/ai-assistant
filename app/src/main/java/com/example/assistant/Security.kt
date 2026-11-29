@@ -143,11 +143,11 @@ object Security {
         val sb = StringBuilder()
         if (hi.isEmpty() && mid.isEmpty()) sb.append("Scan complete: no major threats found. ")
         if (hi.isNotEmpty()) {
-            sb.append("ZYADA SHAK wale app:\n")
+            sb.append("High-risk apps:\n")
             hi.take(6).forEach { sb.append("• ${it.label} — ${it.reasons.joinToString(", ")}\n") }
         }
         if (mid.isNotEmpty()) {
-            sb.append("\nThoda shak wale app:\n")
+            sb.append("\nLow-risk apps:\n")
             mid.take(6).forEach { sb.append("• ${it.label} — ${it.reasons.joinToString(", ")}\n") }
         }
         if (rooted()) sb.append("\nSystem modification detected (root / test-keys). This may be unsafe.\n")

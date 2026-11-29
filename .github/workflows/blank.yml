@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main, assistant-edits]
+    branches: [main, assistant-edits, 'upgrade-**']
   workflow_dispatch:
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -19,42 +19,18 @@ jobs:
         with:
           gradle-version: 8.7
       - name: Restore signing key
-        run: base64 -d app/debug.keystore.b64 > app/debug.keystore
-      - name: Check Gemini key
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -z "$GEMINI_API_KEY" ]; then
-            echo "::warning::GEMINI_API_KEY secret khaali hai, app mein key haath se daalni padegi"
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > app/debug.keystore
+          elif [ -f app/debug.keystore.b64 ]; then
+            echo "::warning::Signing key is read from the repo. Add the DEBUG_KEYSTORE_B64 secret and delete app/debug.keystore.b64."
+            base64 -d app/debug.keystore.b64 > app/debug.keystore
           else
-            echo "Gemini key mil gayi"
+            echo "::error::No signing key. Add the DEBUG_KEYSTORE_B64 repository secret."; exit 1
           fi
-      - name: Check extra keys
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          BRAVE_KEY: ${{ secrets.BRAVE_API_KEY || secrets.BRAVE_API_KEY_1 || secrets.BRAVE_KEY }}
-          GROQ_KEY: ${{ secrets.GROQ_API_KEY }}
-          OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY || secrets.OPENROUTER }}
-          ELEVEN_KEY: ${{ secrets.ELEVENLABS_API_KEY || secrets.ELEVENLABS_KEY || secrets.ELEVENLABS }}
-          VT_KEY: ${{ secrets.VIRUSTOTAL_API_KEY || secrets.VIRUSTOTAL_KEY || secrets.VT_API_KEY }}
-          POLLI_KEY: ${{ secrets.POLLI_KEY || secrets.POLLINATIONS_API_KEY || secrets.POLLINATIONS_KEY || secrets.POLLINATIONS }}
-          GNEWS_KEY: ${{ secrets.GNEWS_API_KEY || secrets.GNEWS_KEY }}
-          NEWSDATA_KEY: ${{ secrets.NEWSDATA_API_KEY || secrets.NEWSDATA_KEY }}
-        run: |
-          for n in BRAVE_KEY GROQ_KEY OPENROUTER_KEY ELEVEN_KEY VT_KEY POLLI_KEY GNEWS_KEY NEWSDATA_KEY; do
-            if [ -z "${!n}" ]; then echo "::warning::$n khaali hai"; else echo "$n mil gayi"; fi
-          done
       - run: gradle assembleDebug --no-daemon
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          BRAVE_KEY: ${{ secrets.BRAVE_API_KEY || secrets.BRAVE_API_KEY_1 || secrets.BRAVE_KEY }}
-          GROQ_KEY: ${{ secrets.GROQ_API_KEY }}
-          OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY || secrets.OPENROUTER }}
-          ELEVEN_KEY: ${{ secrets.ELEVENLABS_API_KEY || secrets.ELEVENLABS_KEY || secrets.ELEVENLABS }}
-          VT_KEY: ${{ secrets.VIRUSTOTAL_API_KEY || secrets.VIRUSTOTAL_KEY || secrets.VT_API_KEY }}
-          POLLI_KEY: ${{ secrets.POLLI_KEY || secrets.POLLINATIONS_API_KEY || secrets.POLLINATIONS_KEY || secrets.POLLINATIONS }}
-          GNEWS_KEY: ${{ secrets.GNEWS_API_KEY || secrets.GNEWS_KEY }}
-          NEWSDATA_KEY: ${{ secrets.NEWSDATA_API_KEY || secrets.NEWSDATA_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: my-assistant-apk

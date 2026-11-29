@@ -25,11 +25,11 @@ def classify(task: str) -> dict:
             "tier": "powerful",
             "provider": "gemini",
             "model": "gemini-2.0-pro-exp",
-            "reason": "Security/debug/architecture jaisa complex kaam -- powerful model chuna.",
+            "reason": "Complex task (security, debugging or architecture): using the stronger model.",
         }
     return {
         "tier": "fast",
         "provider": "groq",
         "model": "llama-3.3-70b-versatile",
-        "reason": "Seedha/chhota sawaal -- fast model se jawab theek hai.",
+        "reason": "Short, simple question: using the fast model.",
     }

@@ -55,10 +55,13 @@ jobs:
 
       - name: Rebuild + sign (only in remove_ads_and_rebuild mode)
         if: ${{ inputs.mode == 'remove_ads_and_rebuild' }}
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
           apktool b decompiled -o output-unsigned.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "$BT/zipalign" -p -f 4 output-unsigned.apk output-aligned.apk
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then echo "$DEBUG_KEYSTORE_B64" | base64 -d > app/debug.keystore; else base64 -d app/debug.keystore.b64 > app/debug.keystore; fi
           "$BT/apksigner" sign --ks app/debug.keystore --ks-pass pass:android \
             --key-pass pass:android --out output-ads-removed-signed.apk output-aligned.apk
 

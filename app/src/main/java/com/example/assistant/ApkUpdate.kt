@@ -107,28 +107,28 @@ object ApkUpdate {
     // 3) Artifact (zip) download -> APK nikalo -> install ka prompt. Galti ho to uska text, theek ho to null
     fun downloadAndInstallApk(ctx: Context, p: SharedPreferences, runId: Long): String? {
         val token = GitHub.token(p)
-        if (token.isEmpty()) return "GitHub token Settings mein daalo pehle."
+        if (token.isEmpty()) return "Add a GitHub token in Settings first."
         try {
             val (c, b) = get("/repos/$OWNER/$REPO/actions/runs/$runId/artifacts", token)
-            if (c != 200) return "Artifact list nahi mili ($c)"
+            if (c != 200) return "Couldn't get the artifact list ($c)"
             val arr = JSONObject(b).optJSONArray("artifacts")
             var id = 0L
             if (arr != null) for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 if (o.optString("name") == ARTIFACT && !o.optBoolean("expired")) { id = o.optLong("id"); break }
             }
-            if (id == 0L) return "Is run mein APK artifact nahi mila (ya expire ho gaya)"
+            if (id == 0L) return "No APK artifact in this run (it may have expired)"
             val file = File(ctx.cacheDir, "apk").apply { mkdirs() }.let { File(it, "update.apk") }
             file.delete()
             // OkHttp cross-host redirect par Authorization header khud hata deta hai, jo yahan chahiye
             val r = Request.Builder().url("https://api.github.com/repos/$OWNER/$REPO/actions/artifacts/$id/zip")
                 .header("Authorization", "Bearer $token").header("Accept", "application/vnd.github+json").build()
             http.newCall(r).execute().use { resp ->
-                if (!resp.isSuccessful) return "Download nahi hua (${resp.code})"
+                if (!resp.isSuccessful) return "Download failed (${resp.code})"
                 ZipInputStream(resp.body!!.byteStream()).use { z ->
                     var e = z.nextEntry
                     while (e != null && !e.name.endsWith(".apk")) e = z.nextEntry
-                    if (e == null) return "Zip mein APK nahi mila"
+                    if (e == null) return "No APK found in the zip"
                     file.outputStream().use { z.copyTo(it) }
                 }
             }

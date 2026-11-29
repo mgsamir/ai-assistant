@@ -19,11 +19,11 @@ object Health {
         row("GitHub (coding assistant)", gh.ok, gh.text)
         val labUrl = p.getString("lab_url", "") ?: ""
         val labSecret = p.getString("lab_secret", "") ?: ""
-        if (labUrl.isBlank() || labSecret.isBlank()) row("Lab backend", false, "URL/secret Settings mein nahi daala -- optional, laptop/lab machine ke liye hai")
-        else row("Lab backend", true, "URL aur secret set hain -- 'localhost scan karo' bolke live test kar sakta hai")
+        if (labUrl.isBlank() || labSecret.isBlank()) row("Lab backend", false, "URL/secret not set. Optional; only needed for a PC/lab machine")
+        else row("Lab backend", true, "URL and secret are set. Say 'scan localhost' to test it")
 
         val missing = lines.count { it.startsWith("MISSING") }
-        val head = if (missing == 0) "Sab kuch set hai, koi dikkat nahi dikh rahi.\n\n" else "$missing cheez(ein) set nahi hain, neeche dekho.\n\n"
+        val head = if (missing == 0) "Everything is set up. No problems found.\n\n" else "$missing item(s) not set up. See below.\n\n"
         return head + lines.joinToString("\n") { "- $it" }
     }
 }
