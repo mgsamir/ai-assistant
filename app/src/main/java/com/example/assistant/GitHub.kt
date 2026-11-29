@@ -27,7 +27,7 @@ object GitHub {
         val (code, body) = api("/repos/$OWNER/$REPO", token)
         return when (code) {
             200 -> FileResult(true, "Haan, GitHub judi hui hai — repo \"$OWNER/$REPO\" tak pahunch sakta hoon.")
-            401, 403 -> FileResult(false, "GitHub token daala hua hai lekin kaam nahi kar raha (code $code) — token expire ho gaya ya galat hai, Settings mein naya daalo.")
+            401, 403 -> FileResult(false, "GitHub token was rejected (code $code). It may be expired or invalid. Add a new token in Settings.")
             404 -> FileResult(false, "Token toh hai lekin repo \"$OWNER/$REPO\" tak pahunch nahi mil raha (code 404) — token ki repo permission check karo.")
             else -> FileResult(false, "GitHub se abhi jawab nahi mila (code $code), thodi der mein dobara try karo.")
         }

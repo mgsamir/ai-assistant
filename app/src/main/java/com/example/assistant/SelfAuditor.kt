@@ -25,7 +25,7 @@ class SelfAuditor(private val memory: MemoryManager) {
         memory.log("self_audit", report.render().take(800))
         return report
     }
-    fun submit(report: Report, upgrades: UpgradeManager): MemoryManager.Upgrade? = if (report.findings.any { it.contains("could not") || it.contains("unavailable") }) upgrades.propose("Review self-audit gaps", "Self-audit identified missing or unreadable files.", report.render(), "May be an access/configuration issue; inspect before changes.", report.locationHint, "Repo scan se mila") else null
+    fun submit(report: Report, upgrades: UpgradeManager): MemoryManager.Upgrade? = if (report.findings.any { it.contains("could not") || it.contains("unavailable") }) upgrades.propose("Review self-audit gaps", "Self-audit identified missing or unreadable files.", report.render(), "May be an access/configuration issue; inspect before changes.", report.locationHint, UpgradeManager.SOURCE_REPO) else null
 
     companion object {
         /**

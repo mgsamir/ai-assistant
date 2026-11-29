@@ -63,11 +63,31 @@ class SystemRunner(private val context: Context, private val prefs: android.cont
     private fun runProcess(args: List<String>): Result {
         return try {
             val process = ProcessBuilder(args).redirectErrorStream(true).start()
-            val completed = process.waitFor(5, TimeUnit.SECONDS)
-            if (!completed) { process.destroyForcibly(); return Result(false, "Command timed out.", SecurityManager.Level.SAFE) }
-            val output = process.inputStream.bufferedReader().use { it.readText().take(8000) }
+            process.outputStream.close()
+            // Drain output on a separate thread WHILE the process runs. Reading only after waitFor()
+            // let a large output fill the pipe buffer, which blocked the process until the timeout.
+            // We keep the first MAX_OUTPUT chars and discard the rest, but always keep reading.
+            val captured = StringBuilder()
+            val reader = Thread {
+                try {
+                    process.inputStream.bufferedReader().use { r ->
+                        val buf = CharArray(4096)
+                        while (true) {
+                            val n = r.read(buf); if (n < 0) break
+                            synchronized(captured) { if (captured.length < MAX_OUTPUT) captured.append(buf, 0, minOf(n, MAX_OUTPUT - captured.length)) }
+                        }
+                    }
+                } catch (_: Exception) { }
+            }.apply { isDaemon = true; start() }
+            val timeoutSec = if (args.firstOrNull()?.substringAfterLast('/') in setOf("ping", "traceroute", "nmap")) 30L else 10L
+            val completed = process.waitFor(timeoutSec, TimeUnit.SECONDS)
+            if (!completed) process.destroyForcibly()
+            reader.join(2000)
+            val output = synchronized(captured) { captured.toString() }
+            if (!completed) return Result(false, if (output.isBlank()) "Command timed out." else "$output\n\nCommand timed out.", SecurityManager.Level.SAFE)
             Result(process.exitValue() == 0, output, SecurityManager.Level.SAFE)
         } catch (e: Exception) { Result(false, "Command unavailable: ${e.javaClass.simpleName}", SecurityManager.Level.SAFE) }
     }
+    private companion object { const val MAX_OUTPUT = 8000 }
     private fun format(bytes: Long): String = "%.1f MB".format(bytes / (1024.0 * 1024.0))
 }

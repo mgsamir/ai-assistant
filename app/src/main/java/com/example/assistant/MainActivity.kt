@@ -2018,15 +2018,15 @@ class MainActivity : Activity() {
         fun rebuild() {
             content.removeAllViews()
             val research = TextView(this).apply {
-                text = "+ Internet se naya upgrade dhoondo"
+                text = "+ Find new upgrades"
                 textSize = 15f; setTextColor(Color.parseColor("#6EA8FF")); setPadding(dp(16), dp(14), dp(16), dp(14))
             }
             research.setOnClickListener {
-                val et = EditText(this).apply { hint = "jaise: cybersecurity monitoring, Linux automation" }
-                android.app.AlertDialog.Builder(this).setTitle("Kis vishay par dhoondu?").setView(et)
-                    .setPositiveButton("Dhoondo") { _, _ ->
+                val et = EditText(this).apply { hint = "e.g. cybersecurity monitoring, Linux automation" }
+                android.app.AlertDialog.Builder(this).setTitle("Search topic").setView(et)
+                    .setPositiveButton("Search") { _, _ ->
                         val topic = et.text.toString().trim()
-                        research.text = "Dhoondh raha hoon..."
+                        research.text = "Searching..."
                         Thread {
                             try { ku.research(topic.ifBlank { "cybersecurity automation" }, SelfAuditor.githubReader(p)) } catch (e: Exception) { }
                             runOnUiThread { rebuild() }
@@ -2062,7 +2062,7 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30))
-            addView(TextView(this@MainActivity).apply { text = "Self-audit chal raha hai..."; setTextColor(Color.parseColor("#8E8E96")); textSize = 15f })
+            addView(TextView(this@MainActivity).apply { text = "Running self-audit..."; setTextColor(Color.parseColor("#8E8E96")); textSize = 15f })
         }
         val sv = ScrollView(this); sv.addView(content)
         root.addView(sv, FrameLayout.LayoutParams(-1, -1))
@@ -2078,7 +2078,7 @@ class MainActivity : Activity() {
         dlg.show()
         Thread {
             val report = try { sa.audit(SelfAuditor.githubReader(p)) } catch (e: Exception) {
-                SelfAuditor.Report(System.currentTimeMillis(), listOf("Audit chal nahi paya: " + (e.message ?: "error")), "")
+                SelfAuditor.Report(System.currentTimeMillis(), listOf("Audit failed: " + (e.message ?: "unknown error")), "")
             }
             val proposal = try { sa.submit(report, um) } catch (e: Exception) { null }
             p.edit().putLong("self_audit_last", System.currentTimeMillis()).apply()
@@ -2086,7 +2086,7 @@ class MainActivity : Activity() {
                 content.removeAllViews()
                 content.addView(TextView(this).apply { text = report.render(); setTextColor(Color.WHITE); textSize = 14.5f })
                 if (proposal != null) content.addView(TextView(this).apply {
-                    text = "\nEk upgrade request \"Upgrades\" screen mein daal di gayi hai -- review karke Approve/Deny karo."
+                    text = "\nAn upgrade request was added to Upgrades. Review it to approve or deny."
                     textSize = 13f; setTextColor(Color.parseColor("#6EA8FF")); setPadding(0, dp(14), 0, 0)
                 })
             }

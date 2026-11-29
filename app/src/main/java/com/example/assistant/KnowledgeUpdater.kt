@@ -21,7 +21,7 @@ class KnowledgeUpdater(private val upgrades: UpgradeManager, private val auditor
             description = results.take(1200) + "\nResearch is informational only; it is not executable and does not change policy.",
             risk = "External content is untrusted; verify claims, licensing, privacy, and whether it applies before merging.",
             location = location,
-            source = if (report.locationHint.isBlank()) "Internet se seekha" else "dono"
+            source = if (report.locationHint.isBlank()) UpgradeManager.SOURCE_INTERNET else UpgradeManager.SOURCE_BOTH
         )
         return listOf(upgrade)
     }

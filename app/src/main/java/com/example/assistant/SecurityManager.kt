@@ -13,6 +13,9 @@ object SecurityManager {
     private val safeCommands = setOf("ls", "df", "uptime", "ss", "ping", "traceroute", "nmap", "cat", "head", "tail", "grep", "stat", "du", "file", "wc")
     private val confirmCommands = setOf("pm", "am", "kill", "cp", "mv", "mkdir")
     private val pathCommands = setOf("ls", "cat", "head", "tail", "grep", "stat", "du", "file", "wc")
+    /** CONFIRM-level commands that touch files: every path operand (source AND destination) must stay inside the approved roots. */
+    private val confirmPathCommands = setOf("cp", "mv", "mkdir")
+    private const val MAX_PING_COUNT = 10
     private val secretNames = setOf(".ssh", ".env", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "authorized_keys", "private.key")
 
     // --- CONFIRM-level gate: a real, separately-verified user approval, never a caller-supplied flag ---
@@ -75,7 +78,11 @@ object SecurityManager {
             }
     }
 
-    fun decide(input: String, context: android.content.Context? = null, prefs: android.content.SharedPreferences? = null): Decision {
+    fun decide(input: String, context: android.content.Context? = null, prefs: android.content.SharedPreferences? = null): Decision =
+        decideWithRoots(input, context?.let(::allowedRoots), prefs?.let(::targetsAllowlist))
+
+    /** Pure policy core; [roots] = approved file roots (null = no trusted context), [approvedIps] = scan allowlist. */
+    internal fun decideWithRoots(input: String, roots: List<String>?, approvedIps: Set<String>?): Decision {
         if (input.isBlank() || input.length > 512 || input.any { it in shellMeta }) return Decision(Level.BLOCKED, "Empty/oversized input or shell syntax is not allowed.")
         val args = tokenize(input) ?: return Decision(Level.BLOCKED, "Command could not be parsed safely.")
         if (args.isEmpty()) return Decision(Level.BLOCKED, "Empty command.")
@@ -85,24 +92,55 @@ object SecurityManager {
         }
         if (executable in setOf("battery", "wifi", "storage", "apps")) return Decision(Level.SAFE, "Read-only Android system query.", listOf(executable))
         if (executable !in safeCommands && executable !in confirmCommands) return Decision(Level.BLOCKED, "Command is not on the explicit allowlist.")
-        if (executable in confirmCommands && !consumeVerifiedConfirmation(input)) {
-            requestConfirmation(input)
-            return Decision(Level.CONFIRM, "User confirmation is required before this change -- tap Yes on the on-screen prompt yourself; nothing else can approve this.", args)
-        }
-        if (executable in confirmCommands && args.drop(1).any { it.equals("-rf", true) || it.contains("/system") || it.contains("/etc") }) return Decision(Level.BLOCKED, "Destructive or system path operation is blocked.")
-        if (executable in pathCommands) {
-            if (context == null) return Decision(Level.BLOCKED, "A trusted app context is required to validate file paths.")
+        var finalArgs = args
+
+        // Every BLOCKED check runs BEFORE the confirmation gate, so the user is never asked to tap
+        // Yes for a command that would be refused anyway (e.g. "mv -rf /system").
+        if (executable in confirmCommands && args.drop(1).any { it.equals("-rf", true) || it.equals("-fr", true) || it.contains("/system") || it.contains("/etc") }) return Decision(Level.BLOCKED, "Destructive or system path operation is blocked.")
+        if (executable in pathCommands || executable in confirmPathCommands) {
+            if (roots == null) return Decision(Level.BLOCKED, "A trusted app context is required to validate file paths.")
             val paths = pathOperands(executable, args.drop(1))
-            if (paths.any { !isAllowedPath(it, allowedRoots(context)) }) return Decision(Level.BLOCKED, "Path is outside approved app/Download roots or is sensitive.")
+            if (executable in confirmPathCommands && paths.isEmpty()) return Decision(Level.BLOCKED, "A file path is required.")
+            if (paths.any { !isAllowedPath(it, roots) }) return Decision(Level.BLOCKED, "Path is outside approved app/Download roots or is sensitive.")
         }
         if (executable in setOf("ping", "traceroute", "nmap")) {
             val target = args.drop(1).lastOrNull { !it.startsWith("-") } ?: return Decision(Level.BLOCKED, "An exact approved IP target is required.")
             val ip = parseIp(target) ?: return Decision(Level.BLOCKED, "Network targets must be literal IP addresses; hostnames are blocked.")
-            val allowed = prefs?.let(::targetsAllowlist) ?: setOf("127.0.0.1", "::1")
-            if (ip.hostAddress.substringBefore('%') !in allowed) return Decision(Level.BLOCKED, "Target is not an exact user-approved private IP.")
+            val allowed = approvedIps ?: setOf("127.0.0.1", "::1")
+            // Compare normalized forms: "::1" from the allowlist is "0:0:0:0:0:0:0:1" once parsed.
+            val allowedNormalized = allowed.mapNotNull { parseIp(it)?.hostAddress?.substringBefore('%') }.toSet()
+            if (ip.hostAddress.substringBefore('%') !in allowedNormalized) return Decision(Level.BLOCKED, "Target is not an exact user-approved private IP.")
             if (executable == "nmap" && args.drop(1).any { it.startsWith("-") && it !in setOf("-sn", "-n") }) return Decision(Level.BLOCKED, "Only a limited host-presence check is permitted.")
+            if (executable == "ping") finalArgs = boundedPing(args) ?: return Decision(Level.BLOCKED, "Only a short ping (at most $MAX_PING_COUNT packets) is permitted.")
         }
-        return Decision(Level.SAFE, "Read-only allowlisted command.", args)
+
+        if (executable in confirmCommands && !consumeVerifiedConfirmation(input)) {
+            requestConfirmation(input)
+            return Decision(Level.CONFIRM, "User confirmation is required before this change -- tap Yes on the on-screen prompt yourself; nothing else can approve this.", args)
+        }
+        return Decision(Level.SAFE, "Read-only allowlisted command.", finalArgs)
+    }
+
+    /**
+     * Android's ping never stops on its own, so the runner's timeout used to kill it before any
+     * summary was printed. Force a finite count (default 4, max 10) and a per-reply wait.
+     */
+    private fun boundedPing(args: List<String>): List<String>? {
+        val out = mutableListOf(args[0]); var hasCount = false; var i = 1
+        while (i < args.size) {
+            val a = args[i]
+            when {
+                a == "-c" -> { val n = args.getOrNull(i + 1)?.toIntOrNull() ?: return null; if (n !in 1..MAX_PING_COUNT) return null; out += listOf("-c", n.toString()); hasCount = true; i += 2; continue }
+                a.startsWith("-c") -> { val n = a.removePrefix("-c").toIntOrNull() ?: return null; if (n !in 1..MAX_PING_COUNT) return null; out += listOf("-c", n.toString()); hasCount = true }
+                a == "-W" || a == "-i" || a == "-s" -> { out += a; args.getOrNull(i + 1)?.let { out += it }; i += 2; continue }
+                a == "-t" || a == "-f" || a.startsWith("-l") -> return null // flood/preload/TTL tricks are not needed for a presence check
+                else -> out += a
+            }
+            i++
+        }
+        if (!hasCount) out.addAll(1, listOf("-c", "4"))
+        if ("-W" !in out) out.addAll(1, listOf("-W", "2"))
+        return out
     }
 
     fun isAllowedPath(path: String, roots: List<String>): Boolean {
@@ -136,9 +174,17 @@ object SecurityManager {
         if (escaped || quote != null) null else { if (current.isNotEmpty()) tokens.add(current.toString()); tokens }
     } catch (_: Exception) { null }
 
+    private val ipv4Literal = Regex("^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$")
+    private val ipv6Literal = Regex("^[0-9A-Fa-f:.]+$")
+
+    /**
+     * Accepts ONLY literal IP text, checked before InetAddress sees it. Words that happen to be
+     * hex-looking ("cafe", "dead", "beef") used to reach InetAddress.getByName() and trigger a DNS lookup.
+     */
     private fun parseIp(raw: String): InetAddress? {
         return try {
-            if (raw.contains('/') || raw.any { it.isLetter() && it !in 'a'..'f' && it !in 'A'..'F' }) return null
+            val literal = ipv4Literal.matches(raw) || (raw.count { it == ':' } >= 2 && ipv6Literal.matches(raw))
+            if (!literal) return null
             val address = InetAddress.getByName(raw)
             if (address !is Inet4Address && address.address.size != 16) null else address
         } catch (_: Exception) { null }

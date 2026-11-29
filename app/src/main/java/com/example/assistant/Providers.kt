@@ -116,7 +116,7 @@ object Providers {
             c.doOutput = true
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             if (c.responseCode != 200) return null
-            val prov = if (url.contains("groq")) "groq" else if (url.contains("openai")) "openai" else "openrouter"
+            val prov = if (url.contains("groq")) "groq" else if (url.contains("generativelanguage")) "gemini" else if (url.contains("api.openai.com")) "openai" else "openrouter"
             if (prov == "groq") Usage.groqHeaders(model, c)
             val jo = JSONObject(c.inputStream.bufferedReader().readText())
             Usage.hit(prov, model, jo.optJSONObject("usage")?.optInt("total_tokens") ?: 0)
@@ -135,6 +135,10 @@ object Providers {
         }
         return chat(url, key, id, system, hist, q)?.takeIf { it.isNotBlank() }
     }
+
+    /** Gemini through its OpenAI-compatible endpoint, so callers holding only a Gemini key still work. */
+    fun geminiChat(key: String, id: String, system: String, q: String): String? =
+        chat("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key, id, system, emptyList(), q)?.takeIf { it.isNotBlank() }
 
     // Gemini na chale to pehle Groq, phir OpenAI, phir OpenRouter
     @Volatile var lastModel = ""
