@@ -135,15 +135,12 @@ object Media {
                 lastErr = "$m: " + (e.message ?: "network error").take(60)
             }
         }
-        // Google se na bane to OpenAI se
-                // Google se na bane to free Pollinations se (photo badalna isme nahi hota)
         gemErr = lastErr
         if (attach == null) {
             val low = prompt.lowercase()
             val tall = listOf("9:16", "portrait", "wallpaper", "phone", "story", "vertical", "poster", "reel").any { low.contains(it) }
             val wide = listOf("16:9", "landscape", "banner", "widescreen", "horizontal", "desktop", "youtube", "thumbnail").any { low.contains(it) }
             val clean = prompt.take(700)
-            // Pollinations key ho to behtar models (zimage / flux), bina logo, badi photo
             if (Extra.polli.isNotEmpty()) {
                 val (w, h) = if (tall) 864 to 1536 else if (wide) 1536 to 864 else 1024 to 1024
                 for (model in listOf("zimage", "flux")) {
@@ -161,7 +158,6 @@ object Media {
                     } catch (e: Exception) { }
                 }
             }
-            // bina key: free classic (chhoti photo, kone mein logo, wo kaat dete hain)
             val (w, h) = if (tall) 576 to 1024 else if (wide) 1024 to 576 else 768 to 768
             val pr = URLEncoder.encode(clean + ", ultra detailed, sharp focus, natural colors, professional photography", "UTF-8")
             for (model in listOf("flux", "turbo")) {
@@ -177,7 +173,6 @@ object Media {
                             if (bm != null) {
                                 val cut = (bm.height * 0.075f).toInt()
                                 val cropped = android.graphics.Bitmap.createBitmap(bm, 0, 0, bm.width, bm.height - cut)
-                                // 2x bada karke thoda sharp
                                 val up = android.graphics.Bitmap.createScaledBitmap(cropped, cropped.width * 2, cropped.height * 2, true)
                                 val o = java.io.ByteArrayOutputStream()
                                 up.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, o)
