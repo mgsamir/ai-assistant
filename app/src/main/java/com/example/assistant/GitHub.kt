@@ -13,7 +13,7 @@ object GitHub {
     private const val OWNER = "mgsamir"
     private const val REPO = "ai-assistant"
     private const val BRANCH = "assistant-edits"
-    private const val BASE_BRANCH = "main"
+    const val BASE_BRANCH = "main"
 
     // Same Android-Keystore-encrypted store GitHubUpgrader uses -- there is only ever one place
     // this token lives, never a plain SharedPreferences string.
@@ -98,12 +98,16 @@ object GitHub {
         return FileResult(true, paths.joinToString("\n"))
     }
 
-    fun readFile(p: SharedPreferences, path: String): FileResult {
+    // ref=null => the "assistant-edits" staging branch (default, used by the coding-assistant edit
+    // flow). Pass ref="main" explicitly to read the real, authoritative source instead -- e.g. for
+    // SelfAuditor, which must inspect what's actually shipped, not whatever half-finished edits are
+    // sitting on assistant-edits (that branch is NOT kept in sync with main; it only gets created
+    // from main once, the first time it's needed, and never updated after that).
+    fun readFile(p: SharedPreferences, path: String, ref: String = BRANCH): FileResult {
         val token = token(p)
         if (token.isEmpty()) return FileResult(false, "GitHub token Settings mein daalo pehle.")
-        val err = ensureBranch(token)
-        if (err != null) return FileResult(false, err)
-        val (code, body) = api("/repos/$OWNER/$REPO/contents/${encPath(path)}?ref=$BRANCH", token)
+        if (ref == BRANCH) { val err = ensureBranch(token); if (err != null) return FileResult(false, err) }
+        val (code, body) = api("/repos/$OWNER/$REPO/contents/${encPath(path)}?ref=$ref", token)
         if (code == 404) return FileResult(false, "File nahi mili: $path")
         if (code != 200) return FileResult(false, "GitHub se file nahi mil payi ($code)")
         val o = JSONObject(body)
