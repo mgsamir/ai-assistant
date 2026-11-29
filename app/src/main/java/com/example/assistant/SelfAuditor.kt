@@ -28,10 +28,16 @@ class SelfAuditor(private val memory: MemoryManager) {
     fun submit(report: Report, upgrades: UpgradeManager): MemoryManager.Upgrade? = if (report.findings.any { it.contains("could not") || it.contains("unavailable") }) upgrades.propose("Review self-audit gaps", "Self-audit identified missing or unreadable files.", report.render(), "May be an access/configuration issue; inspect before changes.", report.locationHint, "Repo scan se mila") else null
 
     companion object {
-        /** Read-only adapter over the existing GitHub.kt bridge (same repo this app already talks to). */
+        /**
+         * Read-only adapter over the existing GitHub.kt bridge (same repo this app already talks to).
+         * Reads from "main" explicitly, not the default "assistant-edits" staging branch -- an audit
+         * must see what's actually shipped, and assistant-edits is never kept in sync with main (it's
+         * only ever created from main once, the first time the coding assistant needs it), so files
+         * added to main afterwards would otherwise wrongly show up here as "unavailable to read".
+         */
         fun githubReader(prefs: android.content.SharedPreferences): RepoReader = object : RepoReader {
             override fun read(path: String): String? {
-                val r = GitHub.readFile(prefs, path)
+                val r = GitHub.readFile(prefs, path, ref = GitHub.BASE_BRANCH)
                 return if (r.ok) r.text else null
             }
         }
