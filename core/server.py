@@ -33,11 +33,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if len(SECRET) < 32:
-            self._send(503, {"ok": False, "error": "Server par kam-se-kam 32 characters ka random LAB_SECRET set karo."})
+            self._send(503, {"ok": False, "error": "Set a random LAB_SECRET of at least 32 characters on the server."})
             return
         supplied = self.headers.get("X-Lab-Secret", "")
         if not hmac.compare_digest(supplied.encode("utf-8"), SECRET.encode("utf-8")):
-            self._send(401, {"ok": False, "error": "Galat ya missing secret."})
+            self._send(401, {"ok": False, "error": "Wrong or missing secret."})
             return
         try:
             length = int(self.headers.get("Content-Length", "-1"))
@@ -52,7 +52,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("JSON object required")
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
-            self._send(400, {"ok": False, "error": "Body valid JSON object nahi hai."})
+            self._send(400, {"ok": False, "error": "Body is not a valid JSON object."})
             return
 
         action = body.get("action", "")
@@ -84,7 +84,7 @@ def main():
     if not 1 <= PORT <= 65535:
         raise SystemExit("LAB_PORT must be between 1 and 65535.")
     httpd = ThreadingHTTPServer((BIND, PORT), Handler)
-    print(f"Lab server {BIND}:{PORT} par chal raha hai. LAN exposure ke liye LAB_BIND=0.0.0.0 explicitly set karo.")
+    print(f"Lab server running on {BIND}:{PORT}. Set LAB_BIND=0.0.0.0 explicitly to expose it on your LAN.")
     httpd.serve_forever()
 
 

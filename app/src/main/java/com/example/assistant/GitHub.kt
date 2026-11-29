@@ -23,13 +23,13 @@ object GitHub {
     // file list nahi deta, bas haan/na aur uski wajah.
     fun checkConnection(p: SharedPreferences): FileResult {
         val token = token(p)
-        if (token.isEmpty()) return FileResult(false, "Nahi, GitHub abhi judi nahi hai. Settings mein \"GitHub token\" field mein apna token daalo.")
+        if (token.isEmpty()) return FileResult(false, "GitHub is not connected. Add your token in Settings > GitHub token.")
         val (code, body) = api("/repos/$OWNER/$REPO", token)
         return when (code) {
-            200 -> FileResult(true, "Haan, GitHub judi hui hai — repo \"$OWNER/$REPO\" tak pahunch sakta hoon.")
+            200 -> FileResult(true, "GitHub is connected. Repo \"$OWNER/$REPO\" is reachable.")
             401, 403 -> FileResult(false, "GitHub token was rejected (code $code). It may be expired or invalid. Add a new token in Settings.")
-            404 -> FileResult(false, "Token toh hai lekin repo \"$OWNER/$REPO\" tak pahunch nahi mil raha (code 404) — token ki repo permission check karo.")
-            else -> FileResult(false, "GitHub se abhi jawab nahi mila (code $code), thodi der mein dobara try karo.")
+            404 -> FileResult(false, "Token is set, but repo \"$OWNER/$REPO\" can't be reached (code 404). Check the token's repository access.")
+            else -> FileResult(false, "No response from GitHub (code $code). Try again in a moment.")
         }
     }
 
@@ -58,10 +58,10 @@ object GitHub {
         val (c1, t1) = api("/repos/$OWNER/$REPO/git/ref/heads/$BRANCH", token)
         if (c1 == 200) return null
         val (c2, t2) = api("/repos/$OWNER/$REPO/git/ref/heads/$BASE_BRANCH", token)
-        if (c2 != 200) return "Repo ka \"$BASE_BRANCH\" branch nahi mila ($c2)"
-        val sha = JSONObject(t2).optJSONObject("object")?.optString("sha") ?: return "Branch sha nahi mila"
+        if (c2 != 200) return "Branch \"$BASE_BRANCH\" not found ($c2)"
+        val sha = JSONObject(t2).optJSONObject("object")?.optString("sha") ?: return "Branch SHA not found"
         val (c3, t3) = api("/repos/$OWNER/$REPO/git/refs", token, "POST", JSONObject().put("ref", "refs/heads/$BRANCH").put("sha", sha))
-        if (c3 !in 200..201) return "Naya branch nahi ban paya ($c3): " + t3.take(200)
+        if (c3 !in 200..201) return "Couldn't create branch ($c3): " + t3.take(200)
         return null
     }
 
@@ -70,12 +70,12 @@ object GitHub {
     // Poori repo ki file list (taaki assistant ko pata chale kaunsi file me kya hai, naam poochna na pade)
     fun listFiles(p: SharedPreferences): FileResult {
         val token = token(p)
-        if (token.isEmpty()) return FileResult(false, "GitHub token Settings mein daalo pehle.")
+        if (token.isEmpty()) return FileResult(false, "Add a GitHub token in Settings first.")
         val err = ensureBranch(token)
         if (err != null) return FileResult(false, err)
         val (code, body) = api("/repos/$OWNER/$REPO/git/trees/$BRANCH?recursive=1", token)
-        if (code != 200) return FileResult(false, "Repo ki file list nahi mili ($code)")
-        val arr = JSONObject(body).optJSONArray("tree") ?: return FileResult(false, "Repo khaali dikh raha hai")
+        if (code != 200) return FileResult(false, "Couldn't get the repo file list ($code)")
+        val arr = JSONObject(body).optJSONArray("tree") ?: return FileResult(false, "The repo looks empty")
         val paths = ArrayList<String>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -87,12 +87,12 @@ object GitHub {
     // Repo ke code mein koi shabd/function/variable dhoondo (file ka naam pata na ho tab)
     fun searchCode(p: SharedPreferences, query: String): FileResult {
         val token = token(p)
-        if (token.isEmpty()) return FileResult(false, "GitHub token Settings mein daalo pehle.")
+        if (token.isEmpty()) return FileResult(false, "Add a GitHub token in Settings first.")
         val q = URLEncoder.encode("$query repo:$OWNER/$REPO", "UTF-8")
         val (code, body) = api("/search/code?q=$q&per_page=15", token)
-        if (code != 200) return FileResult(false, "Search nahi ho paya ($code)")
+        if (code != 200) return FileResult(false, "Search failed ($code)")
         val items = JSONObject(body).optJSONArray("items")
-        if (items == null || items.length() == 0) return FileResult(true, "\"$query\" se koi file nahi mili.")
+        if (items == null || items.length() == 0) return FileResult(true, "No files match \"$query\".")
         val paths = ArrayList<String>()
         for (i in 0 until items.length()) paths.add(items.getJSONObject(i).optString("path"))
         return FileResult(true, paths.joinToString("\n"))
@@ -105,21 +105,21 @@ object GitHub {
     // from main once, the first time it's needed, and never updated after that).
     fun readFile(p: SharedPreferences, path: String, ref: String = BRANCH): FileResult {
         val token = token(p)
-        if (token.isEmpty()) return FileResult(false, "GitHub token Settings mein daalo pehle.")
+        if (token.isEmpty()) return FileResult(false, "Add a GitHub token in Settings first.")
         if (ref == BRANCH) { val err = ensureBranch(token); if (err != null) return FileResult(false, err) }
         val (code, body) = api("/repos/$OWNER/$REPO/contents/${encPath(path)}?ref=$ref", token)
-        if (code == 404) return FileResult(false, "File nahi mili: $path")
-        if (code != 200) return FileResult(false, "GitHub se file nahi mil payi ($code)")
+        if (code == 404) return FileResult(false, "File not found: $path")
+        if (code != 200) return FileResult(false, "Couldn't get the file from GitHub ($code)")
         val o = JSONObject(body)
         val raw = o.optString("content", "").replace("\n", "")
-        val decoded = try { String(Base64.decode(raw, Base64.DEFAULT)) } catch (e: Exception) { return FileResult(false, "File padhi nahi gayi") }
+        val decoded = try { String(Base64.decode(raw, Base64.DEFAULT)) } catch (e: Exception) { return FileResult(false, "Couldn't read the file") }
         return FileResult(true, decoded, decoded, o.optString("sha"))
     }
 
     // commitSha bhara hua aata hai (writeFile ke baad) taaki usi push ka build dhoondh sakein
     fun writeFile(p: SharedPreferences, path: String, newContent: String, message: String): FileResult {
         val token = token(p)
-        if (token.isEmpty()) return FileResult(false, "GitHub token Settings mein daalo pehle.")
+        if (token.isEmpty()) return FileResult(false, "Add a GitHub token in Settings first.")
         val err = ensureBranch(token)
         if (err != null) return FileResult(false, err)
         val (c0, b0) = api("/repos/$OWNER/$REPO/contents/${encPath(path)}?ref=$BRANCH", token)
@@ -128,9 +128,9 @@ object GitHub {
         val body = JSONObject().put("message", message.ifBlank { "Assistant edit: $path" }).put("content", enc).put("branch", BRANCH)
         if (sha != null) body.put("sha", sha)
         val (code, resp) = api("/repos/$OWNER/$REPO/contents/${encPath(path)}", token, "PUT", body)
-        if (code !in 200..201) return FileResult(false, "Save nahi hua ($code): " + resp.take(200))
+        if (code !in 200..201) return FileResult(false, "Save failed ($code): " + resp.take(200))
         val commitSha = JSONObject(resp).optJSONObject("commit")?.optString("sha") ?: ""
-        return FileResult(true, "\"$path\" \"$BRANCH\" branch par save ho gaya.", sha = commitSha)
+        return FileResult(true, "Saved \"$path\" to branch \"$BRANCH\".", sha = commitSha)
     }
 
     class BuildResult(val state: String, val runId: Long = 0L, val url: String = "")  // state: success / failure / timeout / none

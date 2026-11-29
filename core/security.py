@@ -84,7 +84,7 @@ def _path_error(path: str) -> str | None:
     if _sensitive_path(path):
         return f"Sensitive file path blocked: {path}"
     if not _within_allowed_path(path):
-        return f"File path allowed nahi hai (sirf /var/log, /tmp, aur project folder): {path}"
+        return f"File path not allowed (only /var/log, /tmp and the project folder): {path}"
     return None
 
 
@@ -168,19 +168,19 @@ def is_safe(cmd: str) -> tuple[bool, str]:
     if not isinstance(cmd, str) or not cmd.strip():
         return False, "Khaali command."
     if any(ch in cmd for ch in SHELL_META):
-        return False, "Shell metacharacters allowed nahi hain — ek simple command bhejo."
+        return False, "Shell metacharacters are not allowed. Send a simple command."
     try:
         tokens = shlex.split(cmd)
     except ValueError as exc:
-        return False, f"Command parse nahi hui: {exc}"
+        return False, f"Couldn't parse the command: {exc}"
     if not tokens:
         return False, "Khaali command."
     binary = tokens[0].rsplit("/", 1)[-1]
     if binary not in ALLOWED_BINARIES:
-        return False, f'"{binary}" allowlist me nahi hai. Allowed: {", ".join(sorted(ALLOWED_BINARIES))}'
+        return False, f'"{binary}" is not on the allowlist. Allowed: {", ".join(sorted(ALLOWED_BINARIES))}'
     args = tokens[1:]
     if binary == "find" and any(a in {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf"} for a in args):
-        return False, "find ke destructive/executable options allowed nahi hain."
+        return False, "find's destructive or exec options are not allowed."
     ok, reason = _check_paths(binary, args)
     if not ok:
         return False, reason
@@ -190,16 +190,16 @@ def is_safe(cmd: str) -> tuple[bool, str]:
 def is_safe_url(url: str) -> tuple[bool, str]:
     """Allow only HTTP(S) URLs whose host resolves exclusively to public IPs."""
     if not isinstance(url, str) or not url or len(url) > 2048 or any(ord(c) < 0x20 for c in url):
-        return False, "URL khaali, bahut lamba, ya invalid hai."
+        return False, "URL is empty, too long or invalid."
     try:
         parsed = urllib.parse.urlsplit(url)
         if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
-            return False, "Sirf valid http:// ya https:// URL allowed hai."
+            return False, "Only valid http:// or https:// URLs are allowed."
         if parsed.username is not None or parsed.password is not None:
-            return False, "URL mein username/password allowed nahi hai."
+            return False, "Usernames or passwords in the URL are not allowed."
         host = parsed.hostname.rstrip(".").lower()
         if not host or host == "localhost" or host.endswith(".localhost") or host.endswith(".local"):
-            return False, "Private/internal network address allowed nahi hai."
+            return False, "Private or internal network addresses are not allowed."
         try:
             addresses = {ipaddress.ip_address(host)}
         except ValueError:
@@ -207,9 +207,9 @@ def is_safe_url(url: str) -> tuple[bool, str]:
                 records = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme.lower() == "https" else 80), type=socket.SOCK_STREAM)
                 addresses = {ipaddress.ip_address(record[4][0].split("%", 1)[0]) for record in records}
             except (OSError, ValueError):
-                return False, "URL host resolve nahi hua, isliye request block ki."
+                return False, "URL host couldn't be resolved, so the request was blocked."
         if not addresses or any(not address.is_global for address in addresses):
-            return False, "Private/internal network address check_web_status se allowed nahi."
+            return False, "Private or internal network addresses are not allowed for check_web_status."
     except (ValueError, UnicodeError):
-        return False, "URL valid nahi hai."
+        return False, "URL is not valid."
     return True, ""

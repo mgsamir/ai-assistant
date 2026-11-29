@@ -58,7 +58,7 @@ class SystemRunner(private val context: Context, private val prefs: android.cont
         memory.log("pc_command_${decision.level.name.lowercase()}", command)
         if (decision.level != SecurityManager.Level.SAFE) return Result(false, decision.reason, decision.level)
         val response = Lab.runCommand(prefs, command)
-        return Result(!response.startsWith("Error:") && !response.startsWith("Lab backend"), response.take(8000), decision.level)
+        return Result(!response.startsWith("Error:"), response.take(8000), decision.level)
     }
     private fun runProcess(args: List<String>): Result {
         return try {

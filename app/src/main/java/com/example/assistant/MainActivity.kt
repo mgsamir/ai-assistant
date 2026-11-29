@@ -302,14 +302,14 @@ class MainActivity : Activity() {
         override fun onLevel(l: Float) { orb.level = l }
         // Asli, alag-se verified confirmation yahin hoti hai -- ek real on-screen Yes/No dialog jo
         // user ko khud apni ungli se dabana padta hai. AI chat mein "haan" bol dene se ye verify
-        // NAHI hota; SecurityManager.verifyConfirmation() sirf is "Haan, chalao" button se hi chalta hai.
+        // NAHI hota; SecurityManager.verifyConfirmation() sirf is "Run" button se hi chalta hai.
         override fun onConfirmRequest(command: String) {
             runOnUiThread {
                 android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Command confirm karo")
-                    .setMessage("Ye command chalayein?\n\n$command\n\nIsey sirf yahan is button se hi allow kiya ja sakta hai -- AI khud ise approve nahi kar sakta.")
-                    .setPositiveButton("Haan, chalao") { _, _ -> SecurityManager.verifyConfirmation(command) }
-                    .setNegativeButton("Nahi", null)
+                    .setTitle("Confirm command")
+                    .setMessage("Run this command?\n\n$command\n\nOnly you can approve this here. The AI cannot approve it.")
+                    .setPositiveButton("Run") { _, _ -> SecurityManager.verifyConfirmation(command) }
+                    .setNegativeButton("Cancel", null)
                     .setCancelable(false)
                     .show()
             }
@@ -1777,7 +1777,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
         (if (reverse) btns2 else btns).addView(btn("Share") {
             try {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tv.text.toString()), "Report bhejo"))
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tv.text.toString()), "Share report"))
             } catch (e: Exception) { }
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(4) })
         col.addView(btns, LinearLayout.LayoutParams(-1, -2))
@@ -2756,21 +2756,22 @@ class MainActivity : Activity() {
             r.setOnClickListener { onTap() }
             list.addView(r)
         }
-        fun keyRow(title: String, pref: String, built: String) {
-            val own = p.getString(pref, "") ?: ""
-            val state = if (own.isNotBlank()) "Custom key set" else if (built.isNotBlank()) "Built-in key" else "Not set"
-            row(title, state) {
+        fun keyRow(def: ApiKeys.Def) {
+            val set = ApiKeys.has(p, def.pref)
+            row("${def.label} key", if (set) "Set (encrypted)" else "Not set") {
                 val et = EditText(this)
                 et.hint = "Paste API key"
                 et.setSingleLine()
-                val b = android.app.AlertDialog.Builder(this).setTitle(title).setView(et)
+                et.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                val b = android.app.AlertDialog.Builder(this).setTitle("${def.label} key").setMessage(def.help).setView(et)
                     .setPositiveButton("Save") { _, _ ->
                         val v = et.text.toString().trim()
-                        if (v.isNotEmpty()) p.edit().putString(pref, v).apply()
+                        if (v.isNotEmpty() && !ApiKeys.set(p, def.pref, v))
+                            android.widget.Toast.makeText(this, "Couldn't save the key securely. Try again.", android.widget.Toast.LENGTH_LONG).show()
                         draw()
                     }
                     .setNegativeButton("Cancel", null)
-                if (own.isNotBlank()) b.setNeutralButton("Remove") { _, _ -> p.edit().remove(pref).apply(); draw() }
+                if (set) b.setNeutralButton("Remove") { _, _ -> ApiKeys.remove(p, def.pref); draw() }
                 b.show()
             }
         }
@@ -2821,29 +2822,28 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel", null)
                     .show()
             }
-            header("NEWS")
-            keyRow("GNews key", "k_gnews", BuildConfig.GNEWS_KEY)
-            keyRow("NewsData.io key", "k_newsdata", BuildConfig.NEWSDATA_KEY)
+            header("API KEYS")
+            ApiKeys.all.forEach { keyRow(it) }
             list.addView(TextView(this).apply {
-                text = "In mein se ek key daalo taaki \"news\" poochne par taaza headlines mil sakein. Dono free hain: gnews.io (100/din) ya newsdata.io (200/din) par bina card ke signup karke key copy karo."
+                text = "Keys are stored only on this phone, encrypted. They are never included in the app build. Add a GNews or NewsData.io key to get the latest headlines."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             header("CODING ASSISTANT")
             list.addView(TextView(this).apply {
-                text = "Taaki assistant bolkar is app ka khud ka code padh sake aur badal sake (\"assistant-edits\" branch par, main par kabhi nahi). Token yahan alag se nahi daalna -- neeche \"GitHub token\" wale field mein ek hi encrypted token daalo, wahi is feature ke liye bhi use hota hai."
+                text = "Lets the assistant read and edit this app's code by voice, on the \"assistant-edits\" branch only (never main). Uses the GitHub token below."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             header("LAB")
-            textRow("Lab backend URL", "lab_url", "jaise http://192.168.1.5:8765", false)
-            textRow("Lab secret", "lab_secret", "core/server.py ka LAB_SECRET", true)
+            textRow("Lab backend URL", "lab_url", "e.g. http://192.168.1.5:8765", false)
+            textRow("Lab secret", "lab_secret", "LAB_SECRET from core/server.py", true)
             list.addView(TextView(this).apply {
-                text = "Apne hi PC/lab machine par core/server.py chalao (ek baar: pip install karo, phir export LAB_SECRET=apna_secret aur python3 -m core.server), yahan wahi URL (http://<PC ka LAN IP>:8765) aur secret daalo. Phone us PC ke sath usi WiFi par hona chahiye. Isse \"localhost scan karo\" ya \"ye website up hai kya check karo\" jaise command sirf apne hi machine/network par chalenge — kisi aur ke system par nahi."
+                text = "Run core/server.py on your own PC (set LAB_SECRET, then run python3 -m core.server). Enter its URL (http://<PC LAN IP>:8765) and the secret here. The phone must be on the same Wi-Fi. Lab commands only run on your own machine and network."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             header("CYBERSECURITY ASSISTANT")
-            textRow("Ghar ke network ki approved IPs", "security_approved_ips", "jaise 192.168.1.10, 192.168.1.20 (comma se alag, exact IP)", false)
+            textRow("Approved home network IPs", "security_approved_ips", "e.g. 192.168.1.10, 192.168.1.20 (comma-separated, exact IPs)", false)
             list.addView(TextView(this).apply {
-                text = "ping/traceroute/nmap jaise network tools SIRF 127.0.0.1 aur yahan daali hui exact IP par chalte hain -- bahar ki koi bhi IP ya domain hamesha BLOCKED hai. Hostname allowed nahi, sirf literal IP."
+                text = "Network tools (ping, traceroute, nmap) only run on 127.0.0.1 and the exact IPs listed here. All other IPs and domains are blocked. Hostnames are not allowed."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             run {
@@ -2851,20 +2851,20 @@ class MainActivity : Activity() {
                 val state = if (gw.hasToken()) "Set (encrypted)" else "Not set"
                 row("GitHub token", state) {
                     val et = EditText(this)
-                    et.hint = "github_pat_... (sirf is repo tak, Contents + Pull requests + Actions)"
+                    et.hint = "github_pat_... (this repo only: Contents, Pull requests, Actions)"
                     et.setSingleLine()
                     android.app.AlertDialog.Builder(this).setTitle("GitHub token").setView(et)
                         .setPositiveButton("Save") { _, _ ->
                             val v = et.text.toString().trim()
                             if (v.isEmpty()) { }
-                            else if (!gw.saveToken(v)) android.widget.Toast.makeText(this, gw.lastError ?: "Token save nahi ho paya -- wajah pata nahi chali.", android.widget.Toast.LENGTH_LONG).show()
+                            else if (!gw.saveToken(v)) android.widget.Toast.makeText(this, gw.lastError ?: "Couldn't save the token.", android.widget.Toast.LENGTH_LONG).show()
                             draw()
                         }
                         .setNegativeButton("Cancel", null).show()
                 }
             }
             list.addView(TextView(this).apply {
-                text = "Ek hi encrypted token dono kaam ke liye: coding assistant (bolkar apna code padhna/badalna, \"assistant-edits\" branch) aur \"Upgrades\" screen mein Approve dabane par naya branch + Pull Request banana -- kabhi seedha main par nahi. Token Android Keystore se encrypt hokar save hota hai, kabhi plain text mein nahi. GitHub par Settings -> Developer settings -> Fine-grained tokens se banao, repo mgsamir/ai-assistant tak seemit, Contents = Read and write, Pull requests = Read and write, Actions = Read and write."
+                text = "One encrypted token is used for the coding assistant (\"assistant-edits\" branch) and for Upgrades, where Approve opens a new branch and pull request. Nothing is ever pushed to main. The token is encrypted with Android Keystore. Create it on GitHub: Settings > Developer settings > Fine-grained tokens, limited to mgsamir/ai-assistant, with Contents, Pull requests and Actions set to Read and write."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
         }

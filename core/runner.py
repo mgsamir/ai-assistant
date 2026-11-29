@@ -32,9 +32,9 @@ def run_linux_command(cmd: str, timeout: int = 15) -> dict:
         return result
     except subprocess.TimeoutExpired:
         memory.add_log("command", f"{cmd} -> TIMEOUT")
-        return {"ok": False, "error": f"Command {timeout}s mein poori nahi hui (timeout)."}
+        return {"ok": False, "error": f"Command did not finish within {timeout}s (timeout)."}
     except FileNotFoundError:
-        return {"ok": False, "error": "Command/binary nahi mila."}
+        return {"ok": False, "error": "Command or binary not found."}
     except (OSError, ValueError, TypeError) as e:
         return {"ok": False, "error": str(e)}
 
@@ -80,6 +80,6 @@ def scan_local_vulnerability() -> dict:
             pass
         finally:
             s.close()
-    note = "Ye sirf ye batata hai kaunsa port sun raha hai."
+    note = "This only shows which ports are listening."
     memory.add_log("scan", f"Open ports on 127.0.0.1: {open_ports}")
     return {"ok": True, "host": "127.0.0.1", "open_ports": open_ports, "note": note}

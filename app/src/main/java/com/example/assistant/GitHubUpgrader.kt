@@ -109,7 +109,7 @@ class GitHubUpgrader(private val context: Context, private val prefs: SharedPref
     /** Real regex checks (the old contains("BuildConfig.*KEY") was a literal string and never matched). */
     private val secretPatterns = listOf(
         Regex("""BuildConfig\s*\.\s*\w*(KEY|TOKEN|SECRET)\w*""", RegexOption.IGNORE_CASE),
-        Regex("""\bKeys\s*\.\s*get\s*\("""),
+        Regex("""\b(Api)?Keys\s*\.\s*(get|has|all)\b"""),
         Regex("""\bExtra\s*\.\s*\w+"""),
         Regex("""GitHubToken\s*\.\s*read"""),
         Regex("""gh_token"""),

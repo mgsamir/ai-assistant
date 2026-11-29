@@ -13,9 +13,9 @@ object Lab {
 
     private fun call(p: SharedPreferences, body: JSONObject): String {
         val base = url(p)
-        if (base.isEmpty()) return "Lab backend URL Settings mein daalo pehle (jaise http://192.168.1.5:8765)."
+        if (base.isEmpty()) return "Error: Add the Lab backend URL in Settings first (e.g. http://192.168.1.5:8765)."
         val sec = secret(p)
-        if (sec.isEmpty()) return "Lab secret Settings mein daalo pehle."
+        if (sec.isEmpty()) return "Error: Add the Lab secret in Settings first."
         return try {
             val c = URL(base.trimEnd('/')).openConnection() as HttpURLConnection
             c.connectTimeout = 6000
@@ -28,11 +28,11 @@ object Lab {
             val code = c.responseCode
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
             val o = try { JSONObject(text) } catch (e: Exception) { null }
-            if (o == null) return "Lab backend se jawab samajh nahi aaya ($code)."
+            if (o == null) return "Error: Couldn't read the Lab backend response ($code)."
             if (!o.optBoolean("ok", false)) return "Error: " + o.optString("error", "unknown")
             o.toString(2)
         } catch (e: Exception) {
-            "Lab backend tak pahunch nahi paya: " + (e.message ?: "connection failed") + ". Check karo ki PC/lab machine par core/server.py chal raha hai aur phone usi WiFi/LAN par hai."
+            "Error: Couldn't reach the Lab backend: " + (e.message ?: "connection failed") + ". Make sure core/server.py is running on your PC and the phone is on the same Wi-Fi."
         }
     }
 

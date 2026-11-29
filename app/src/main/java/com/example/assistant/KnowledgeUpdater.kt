@@ -14,7 +14,7 @@ class KnowledgeUpdater(private val upgrades: UpgradeManager, private val auditor
         if (results.isNullOrBlank()) return emptyList()
 
         val report = auditor.audit(auditReader)
-        val location = report.locationHint.ifBlank { "Naya module proposal; repo owner review required" }
+        val location = report.locationHint.ifBlank { "New module proposal; repo owner review required" }
         val upgrade = upgrades.propose(
             title = "Security knowledge update: $safeTopic",
             reason = "Public source suggests a defensive improvement related to: $safeTopic",
