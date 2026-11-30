@@ -15,7 +15,7 @@ import java.net.URLEncoder
  *  - Each night it picks interests by itself and searches the open web and YouTube for them -- no API key.
  *  - YouTube channels that keep teaching it useful things are "followed" automatically.
  *
- * Safety: interests that are about attacking, tracking, spying or cracking are never kept.
+ * Attacks are studied too (how they work, how to detect and defend); a goal of targeting a specific person is never kept.
  */
 object Curiosity {
     data class Interest(val topic: String, val score: Double, val studied: Int, val lastStudied: Long)
@@ -32,11 +32,20 @@ object Curiosity {
         "Android phone security tips", "Linux command line basics", "home Wi-Fi router security",
         "new open source AI models", "on-device AI on Android", "Kotlin Android development",
         "Python automation scripts", "how malware apps are detected", "latest CVE vulnerabilities explained",
-        "firewall configuration Linux"
+        "firewall configuration Linux", "how phishing attacks work", "how stalkerware works"
     )
 
-    /** Never become curious about harming others -- this assistant is defensive only. */
-    private val FORBIDDEN = Regex("(?i)\\b(hack (someone|into|a phone|whatsapp|instagram|facebook)|track (someone|a person|location of)|spy on|stalk|crack (password|wifi)|keylogger|ransomware|ddos|phishing kit|bypass otp|exploit (code|kit) for|steal)\\b")
+    /**
+     * It may be curious about how attacks work (phishing, stalkerware, password cracking, malware...)
+     * -- a defender has to understand both good and bad. What it never keeps is a goal of doing it to
+     * a specific person or account ("hack someone's WhatsApp", "track my wife's location").
+     */
+    private val FORBIDDEN = Regex("(?i)\\b(hack|hacking|break into|get into|access|spy on|track|tracking|stalk|read)\\b.{0,25}\\b(someone|somebody|my (wife|husband|girlfriend|boyfriend|friend|neighbou?r|boss)|a person|another person|other people|his|her|their)\\b")
+
+    /** Attack topics are studied as "how it works and how to defend against it". */
+    private val ATTACK = Regex("(?i)\\b(hack|hacking|exploit|phishing|malware|ransomware|keylogger|stalkerware|spyware|crack|cracking|ddos|botnet|trojan|rootkit|sql injection|xss|brute force|tracking|spy)\\b")
+    fun framed(topic: String): String =
+        if (ATTACK.containsMatchIn(topic) && !topic.contains("defend", true) && !topic.contains("detect", true)) "$topic: how it works and how to detect and defend" else topic
 
     fun allowed(topic: String) = topic.length in 3..80 && !FORBIDDEN.containsMatchIn(topic)
 
@@ -61,7 +70,7 @@ object Curiosity {
 
     /** Strengthens an interest (or adds a new one). */
     fun grow(c: Context, topic: String, by: Double = 1.0) = synchronized(lock) {
-        val t = topic.trim().trimEnd('.').replace(Regex("\\s+"), " ")
+        val t = framed(topic.trim().trimEnd('.').replace(Regex("\\s+"), " ")).take(80)
         if (!allowed(t) || t.lowercase().startsWith("none")) return@synchronized
         val list = interests(c).toMutableList()
         val i = list.indexOfFirst { it.topic.equals(t, true) }

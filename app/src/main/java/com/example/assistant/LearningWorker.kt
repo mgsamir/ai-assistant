@@ -121,7 +121,8 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             "SUMMARY: <3 to 5 sentences with the key facts: names, versions, dates, numbers, what to do>\n" +
             "UPGRADE: <one sentence describing a new defensive feature this assistant could add because of this, or none>\n" +
             "CURIOUS: <one related topic you now want to learn next, 2 to 6 words, or none>\n" +
-            "Never suggest attacking, tracking or spying on other people or devices."
+            "You may learn how attacks work (phishing, malware, stalkerware, password cracking, exploits) because a defender must understand both good and bad: summarize how it works, the warning signs and how to defend. " +
+            "Do not copy step-by-step attack instructions, exploit code or working tools into the summary, and never suggest upgrades that attack, track or spy on other people or devices."
     }
 
     private class Run(val c: Context, val upgrades: UpgradeManager, val useBrain: Boolean, val deadline: Long) {
@@ -143,7 +144,7 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             // 0. The owner's questions since last night become interests (so it learns what matters to him).
             val questions = Curiosity.takeQuestions(c)
             if (questions.isNotEmpty() && run.useBrain) {
-                Brain.think(c, "List up to 3 short study topics (2 to 6 words each, one per line, no numbering) that would help answer these questions better. Only defensive, legal topics.",
+                Brain.think(c, "List up to 3 short study topics (2 to 6 words each, one per line, no numbering) that would help answer these questions better.",
                     questions.joinToString("\n"))?.lines()?.map { it.trim().trimStart('-', '*', ' ') }?.filter { it.length > 3 }?.take(3)
                     ?.forEach { Curiosity.grow(c, it, 2.0) }
             }
