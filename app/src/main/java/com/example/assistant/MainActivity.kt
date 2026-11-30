@@ -1243,6 +1243,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(rq: Int, rs: Int, d: Intent?) {
         super.onActivityResult(rq, rs, d)
         external = false
+        if (rq == REQ_BRAIN_FILE) { if (rs == RESULT_OK) d?.data?.let { importBrain(it) }; return }
         if (rs != RESULT_OK) {
             if (rq == 102) camUri?.let { try { contentResolver.delete(it, null, null) } catch (e: Exception) { } }
             return
@@ -2060,6 +2061,25 @@ class MainActivity : Activity() {
     }
 
     // ---------- Health Check: SelfAuditor ka READ-ONLY report (repo scan), status ke saath ----------
+    private val REQ_BRAIN_FILE = 7301
+    private var learningRefresh: (() -> Unit)? = null
+
+    /** Copies a picked model file into the brain folder on a background thread, showing progress. */
+    private fun importBrain(uri: android.net.Uri) {
+        val toast = android.widget.Toast.makeText(this, "Adding brain... 0%", android.widget.Toast.LENGTH_LONG)
+        toast.show()
+        kotlin.concurrent.thread {
+            var lastShown = 0
+            val msg = Brain.importFrom(this, uri) { pct ->
+                if (pct - lastShown >= 10) { lastShown = pct; runOnUiThread { android.widget.Toast.makeText(this, "Adding brain... $pct%", android.widget.Toast.LENGTH_SHORT).show() } }
+            }
+            runOnUiThread {
+                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                learningRefresh?.invoke()
+            }
+        }
+    }
+
     // Opened from the "Upgrade ready" notification while the app is already running.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -2085,12 +2105,27 @@ class MainActivity : Activity() {
             content.removeAllViews()
             content.addView(label("Brain", 17f, bold = true))
             content.addView(label(Brain.status(this), color = "#8E8E96"))
-            if (!Brain.isInstalled(this)) {
-                content.addView(label("The on-device brain lets the assistant understand what it reads without any API key or limit. It is a one-time download of about 1.6 GB (make sure your data pack has room) and needs 2 GB of free memory.", 13f, "#8E8E96"))
-                content.addView(action("Download brain (1.6 GB of data)") {
-                    android.widget.Toast.makeText(this, Brain.startDownload(this), android.widget.Toast.LENGTH_LONG).show(); render()
-                })
+            if (!Brain.isInstalled(this)) content.addView(label("The on-device brain lets the assistant understand what it reads without any API key or limit. It needs about 2 GB of free memory.", 13f, "#8E8E96"))
+            Brain.models(this).forEach { m ->
+                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                row.addView(label((if (m.active) "\u2713 " else "") + "${m.name} (${m.sizeMb} MB)", 13.5f, if (m.active) "#FFFFFF" else "#8E8E96"),
+                    LinearLayout.LayoutParams(0, -2, 1f))
+                if (!m.active) row.addView(action("Use") { Brain.setActive(this, m.name); render() }.apply { setPadding(dp(10), dp(8), dp(10), dp(8)) })
+                row.addView(action("Delete") {
+                    android.app.AlertDialog.Builder(this).setTitle("Delete brain?").setMessage(m.name)
+                        .setPositiveButton("Delete") { _, _ -> Brain.delete(this, m.name); render() }
+                        .setNegativeButton("Cancel", null).show()
+                }.apply { setTextColor(Color.parseColor("#FF6B6B")); setPadding(dp(10), dp(8), dp(10), dp(8)) })
+                content.addView(row)
             }
+            content.addView(action("Add model file from phone (.task)") {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                learningRefresh = { render() }
+                startActivityForResult(i, REQ_BRAIN_FILE)
+            })
+            if (Brain.models(this).none { it.name.startsWith("qwen2.5-1.5b-instruct-q8") }) content.addView(action("Download default brain (1.6 GB of data)") {
+                android.widget.Toast.makeText(this, Brain.startDownload(this), android.widget.Toast.LENGTH_LONG).show(); render()
+            })
             val last = p.getLong("learning_last_run", 0L)
             content.addView(label("Self-learning", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
             content.addView(label("Learns by itself every day while the phone is charging and online. Uses about 10-30 MB of data per day.", 13f, "#8E8E96"))
