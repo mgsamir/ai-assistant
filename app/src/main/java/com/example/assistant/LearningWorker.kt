@@ -99,7 +99,9 @@ object UpgradeNotifier {
 
 /**
  * Background self-learning, like Ultron reading the internet -- but on a phone, a little every night.
- *  1. reads new items from the public sources (web pages, release notes, YouTube captions)
+ *  0. CURIOSITY: it chooses by itself what it wants to learn (its growing interests + the owner's
+ *     recent questions) and searches the open web and YouTube for it -- no API key
+ *  1. reads new items from the public sources and channels it follows (web pages, release notes, YouTube captions)
  *  2. the on-device brain understands each one and keeps only what is useful
  *  3. saves it in the Knowledge Library, which later answers draw on
  *  4. if it spots something worth adding to the assistant, it files ONE upgrade request and notifies
@@ -118,67 +120,61 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             "USEFUL: <yes or no -- yes only if it teaches something concrete and new about these subjects>\n" +
             "SUMMARY: <3 to 5 sentences with the key facts: names, versions, dates, numbers, what to do>\n" +
             "UPGRADE: <one sentence describing a new defensive feature this assistant could add because of this, or none>\n" +
+            "CURIOUS: <one related topic you now want to learn next, 2 to 6 words, or none>\n" +
             "Never suggest attacking, tracking or spying on other people or devices."
+    }
+
+    private class Run(val c: Context, val upgrades: UpgradeManager, val useBrain: Boolean, val deadline: Long) {
+        var learned = 0; var proposed = 0
+        fun timeLeft() = System.currentTimeMillis() < deadline
     }
 
     override fun doWork(): Result {
         val c = applicationContext
         val p = c.getSharedPreferences("p", Context.MODE_PRIVATE)
-        val started = System.currentTimeMillis()
-        val deadline = started + TIME_BUDGET_MS
         val memory = MemoryManager(p)
         val upgrades = UpgradeManager(memory)
         val auditor = SelfAuditor(memory)
-        val useBrain = Brain.isInstalled(c)
-        var learned = 0; var proposed = 0
+        val run = Run(c, upgrades, Brain.isInstalled(c), System.currentTimeMillis() + TIME_BUDGET_MS)
+        val curiousHalf = System.currentTimeMillis() + TIME_BUDGET_MS / 2
+        val studiedTopics = mutableListOf<String>()
 
         try {
-            // Gather fresh items from every source, mixed so one busy feed can't use the whole night.
-            val queue = LearningSources.all.shuffled().flatMap { s ->
-                if (System.currentTimeMillis() > deadline) emptyList()
-                else WebReader.feed(s.url, 8).filterNot { KnowledgeLibrary.seen(c, it.link) }.map { s to it }
-            }.shuffled()
+            // 0. The owner's questions since last night become interests (so it learns what matters to him).
+            val questions = Curiosity.takeQuestions(c)
+            if (questions.isNotEmpty() && run.useBrain) {
+                Brain.think(c, "List up to 3 short study topics (2 to 6 words each, one per line, no numbering) that would help answer these questions better. Only defensive, legal topics.",
+                    questions.joinToString("\n"))?.lines()?.map { it.trim().trimStart('-', '*', ' ') }?.filter { it.length > 3 }?.take(3)
+                    ?.forEach { Curiosity.grow(c, it, 2.0) }
+            }
 
-            for ((src, item) in queue) {
-                if (System.currentTimeMillis() > deadline || learned >= MAX_ITEMS_PER_RUN || isStopped) break
-                KnowledgeLibrary.markSeen(c, item.link)
-                val isVideo = item.link.contains("youtube.com/watch")
-                val text = (if (isVideo) WebReader.youtubeTranscript(item.link) else WebReader.pageText(item.link)) ?: item.summary
-                if (text.length < 150) continue
-
-                if (!useBrain) {
-                    // No brain yet: keep a short raw note so nothing is lost; it is still searchable.
-                    KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, src.name, src.topic, text.take(700), System.currentTimeMillis()))
-                    learned++
-                    continue
-                }
-
-                val answer = Brain.think(c, STUDY_PROMPT, "Title: ${item.title}\nSource: ${src.name}\n\n${text.take(6000)}") ?: continue
-                val topic = field(answer, "TOPIC").ifBlank { src.topic }
-                val useful = field(answer, "USEFUL").lowercase().startsWith("y")
-                val summary = field(answer, "SUMMARY")
-                if (!useful || summary.length < 40) continue
-                KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, src.name, topic, summary, System.currentTimeMillis()))
-                learned++
-
-                val idea = field(answer, "UPGRADE")
-                if (proposed < MAX_UPGRADES_PER_RUN && idea.length > 20 && !idea.lowercase().startsWith("none")) {
-                    // Teamwork merge: what was learned (internet) + where it fits (own repo) = one request.
-                    val u = upgrades.propose(
-                        title = "New idea: " + idea.trimEnd('.').take(100),
-                        reason = "Learned from \"${item.title.take(120)}\" (${src.name}).",
-                        description = idea + "\n\nWhat was learned: " + summary + "\n\nSource: " + item.link,
-                        risk = "Based on public internet content, which can be wrong or outdated. Review the source and the drafted code before merging.",
-                        location = SelfAuditor.locate(idea + " " + topic),
-                        source = UpgradeManager.SOURCE_BOTH
-                    )
-                    if (u.status == "pending") { UpgradeNotifier.notify(c, u); proposed++ }
+            // 1. Curiosity: it chooses what to learn and searches the open web and YouTube by itself.
+            for (interest in Curiosity.pick(c, 3)) {
+                if (System.currentTimeMillis() > curiousHalf || isStopped) break
+                Curiosity.markStudied(c, interest.topic)
+                studiedTopics += interest.topic
+                val found = Curiosity.searchWeb(interest.topic, 3) + Curiosity.searchYouTube(interest.topic + " tutorial", 2)
+                for (item in found) {
+                    if (System.currentTimeMillis() > curiousHalf || run.learned >= MAX_ITEMS_PER_RUN) break
+                    if (KnowledgeLibrary.seen(c, item.link)) continue
+                    study(run, item, "Self search: ${interest.topic}", interest.topic)
                 }
             }
 
-            // Weekly read-only self-scan of its own code.
+            // 2. Regular sources, plus YouTube channels it decided to follow by itself.
+            val sources = (LearningSources.all + Curiosity.followedSources(c)).shuffled()
+            val queue = sources.flatMap { s ->
+                if (!run.timeLeft()) emptyList()
+                else WebReader.feed(s.url, 8).filterNot { KnowledgeLibrary.seen(c, it.link) }.map { s to it }
+            }.shuffled()
+            for ((src, item) in queue) {
+                if (!run.timeLeft() || run.learned >= MAX_ITEMS_PER_RUN || isStopped) break
+                study(run, item, src.name, src.topic)
+            }
+
+            // 3. Weekly read-only self-scan of its own code.
             val lastAudit = p.getLong("self_audit_last", 0L)
-            if (System.currentTimeMillis() < deadline && auditor.shouldRun(lastRun = lastAudit)) {
+            if (run.timeLeft() && auditor.shouldRun(lastRun = lastAudit)) {
                 val report = auditor.audit(SelfAuditor.githubReader(p))
                 p.edit().putLong("self_audit_last", System.currentTimeMillis()).apply()
                 auditor.submit(report, upgrades)?.takeIf { it.status == "pending" }?.let { UpgradeNotifier.notify(c, it) }
@@ -190,14 +186,60 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         }
 
         p.edit().putLong("learning_last_run", System.currentTimeMillis())
-            .putInt("learning_last_count", learned)
-            .putInt("learning_total", p.getInt("learning_total", 0) + learned)
+            .putInt("learning_last_count", run.learned)
+            .putInt("learning_total", p.getInt("learning_total", 0) + run.learned)
+            .putString("learning_last_topics", studiedTopics.joinToString(", "))
             .apply()
-        memory.log("self_learning", "Learned $learned new items" + (if (useBrain) "" else " (brain not installed; saved raw notes)") + "; upgrades proposed: $proposed")
+        memory.log("self_learning", "Learned ${run.learned} new items" + (if (run.useBrain) "" else " (brain not installed; saved raw notes)") +
+            "; chose to study: ${studiedTopics.joinToString(", ")}; upgrades proposed: ${run.proposed}")
         return Result.success()
     }
 
+    /** Reads one item, understands it with the brain, keeps it if useful, and lets curiosity grow. */
+    private fun study(run: Run, item: WebReader.Item, srcName: String, srcTopic: String) {
+        val c = run.c
+        KnowledgeLibrary.markSeen(c, item.link)
+        val isVideo = item.link.contains("youtube.com/watch")
+        val text = (if (isVideo) WebReader.youtubeTranscript(item.link) else WebReader.pageText(item.link)) ?: item.summary
+        if (text.length < 150) return
+
+        if (!run.useBrain) {
+            // No brain yet: keep a short raw note so nothing is lost; it is still searchable.
+            KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, srcName, srcTopic, text.take(700), System.currentTimeMillis()))
+            run.learned++
+            return
+        }
+
+        val answer = Brain.think(c, STUDY_PROMPT, "Title: ${item.title}\nSource: $srcName\n\n${text.take(6000)}") ?: return
+        val topic = field(answer, "TOPIC").ifBlank { srcTopic }
+        val useful = field(answer, "USEFUL").lowercase().startsWith("y")
+        val summary = field(answer, "SUMMARY")
+        if (!useful || summary.length < 40) return
+        KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, srcName, topic, summary, System.currentTimeMillis()))
+        run.learned++
+
+        // Curiosity grows: the topic it just learned, and what it now wants to learn next.
+        Curiosity.grow(c, topic, 0.5)
+        Curiosity.grow(c, field(answer, "CURIOUS"), 1.0)
+        // A YouTube channel that taught something useful earns trust; trusted channels get followed.
+        if (isVideo) Curiosity.channelOf(item.link)?.let { (id, name) -> Curiosity.creditChannel(c, id, name) }
+
+        val idea = field(answer, "UPGRADE")
+        if (run.proposed < MAX_UPGRADES_PER_RUN && idea.length > 20 && !idea.lowercase().startsWith("none")) {
+            // Teamwork merge: what was learned (internet) + where it fits (own repo) = one request.
+            val u = run.upgrades.propose(
+                title = "New idea: " + idea.trimEnd('.').take(100),
+                reason = "Learned from \"${item.title.take(120)}\" ($srcName).",
+                description = idea + "\n\nWhat was learned: " + summary + "\n\nSource: " + item.link,
+                risk = "Based on public internet content, which can be wrong or outdated. Review the source and the drafted code before merging.",
+                location = SelfAuditor.locate(idea + " " + topic),
+                source = UpgradeManager.SOURCE_BOTH
+            )
+            if (u.status == "pending") { UpgradeNotifier.notify(c, u); run.proposed++ }
+        }
+    }
+
     private fun field(text: String, name: String): String =
-        Regex("(?im)^\\s*\\**$name\\**\\s*:\\s*(.+?)(?=^\\s*\\**(TOPIC|USEFUL|SUMMARY|UPGRADE)\\**\\s*:|\\z)", setOf(RegexOption.DOT_MATCHES_ALL))
+        Regex("(?im)^\\s*\\**$name\\**\\s*:\\s*(.+?)(?=^\\s*\\**(TOPIC|USEFUL|SUMMARY|UPGRADE|CURIOUS)\\**\\s*:|\\z)", setOf(RegexOption.DOT_MATCHES_ALL))
             .find(text)?.groupValues?.get(1)?.trim() ?: ""
 }

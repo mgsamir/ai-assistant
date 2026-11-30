@@ -1233,6 +1233,7 @@ The user also runs a small personal defensive-security/monitoring backend (core/
 
     private fun ask(q: String, att: Pair<String, String>? = null, echo: Boolean = true) {
         lastQuery = q
+        try { Curiosity.noteQuestion(app, q) } catch (e: Exception) { }
         val key = Keys.get(prefs)
         if (key.isEmpty()) {
             mode(0)

@@ -2128,11 +2128,21 @@ class MainActivity : Activity() {
             })
             val last = p.getLong("learning_last_run", 0L)
             content.addView(label("Self-learning", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
-            content.addView(label("Learns by itself every day while the phone is charging and online. Uses about 10-30 MB of data per day.", 13f, "#8E8E96"))
+            content.addView(label("Learns by itself every day while the phone is charging and online. It decides what to learn, searches the web and YouTube by itself, and follows useful channels. Uses about 10-30 MB of data per day.", 13f, "#8E8E96"))
             content.addView(label("Notes in library: ${KnowledgeLibrary.count(this)}", color = "#8E8E96"))
             content.addView(label(if (last == 0L) "Last run: not yet" else "Last run: " +
                 java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(last)) +
                 " (${p.getInt("learning_last_count", 0)} new)", color = "#8E8E96"))
+            val lastTopics = p.getString("learning_last_topics", "") ?: ""
+            if (lastTopics.isNotBlank()) content.addView(label("Chose to study last time: $lastTopics", 13f, "#8E8E96"))
+            content.addView(label("Interests (grow as it learns)", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+            content.addView(label(Curiosity.interests(this).sortedByDescending { it.score }.take(10)
+                .joinToString("\n") { "\u2022 ${it.topic}" + (if (it.studied > 0) " (studied ${it.studied}x)" else "") }, 13.5f, "#8E8E96"))
+            val followed = Curiosity.channels(this).filter { it.useful >= 2 }
+            if (followed.isNotEmpty()) {
+                content.addView(label("YouTube channels it follows by itself", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+                content.addView(label(followed.joinToString("\n") { "\u2022 ${it.name}" }, 13.5f, "#8E8E96"))
+            }
             content.addView(action("Learn now") {
                 LearningScheduler.runNow(this)
                 android.widget.Toast.makeText(this, "Learning started in the background.", android.widget.Toast.LENGTH_SHORT).show()
