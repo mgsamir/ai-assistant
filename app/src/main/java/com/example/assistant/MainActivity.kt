@@ -1667,6 +1667,14 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
         r2d.setOnClickListener { dlg.dismiss(); showHealthCheckScreen() }
         col.addView(r2d)
+        val r2e = LinearLayout(this)
+        r2e.gravity = Gravity.CENTER_VERTICAL
+        r2e.setPadding(0, dp(14), 0, dp(14))
+        r2e.addView(IconView(this).apply { kind = 41 }, LinearLayout.LayoutParams(dp(48), dp(40)))
+        r2e.addView(TextView(this).apply { text = "Learning"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        r2e.setOnClickListener { dlg.dismiss(); showLearningScreen() }
+        col.addView(r2e)
         val r3 = LinearLayout(this)
         r3.gravity = Gravity.CENTER_VERTICAL
         r3.setPadding(0, dp(14), 0, dp(14))
@@ -2052,6 +2060,73 @@ class MainActivity : Activity() {
     }
 
     // ---------- Health Check: SelfAuditor ka READ-ONLY report (repo scan), status ke saath ----------
+    // Opened from the "Upgrade ready" notification while the app is already running.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getStringExtra("open") == "upgrades") showUpgradesScreen()
+    }
+
+    // ---------- Learning: on-device brain + what the assistant learned by itself ----------
+    private fun showLearningScreen() {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val dlg = fullDlg()
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30)) }
+        fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
+            text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+        fun action(t: String, onClick: () -> Unit) = TextView(this).apply {
+            text = t; textSize = 15f; setTextColor(Color.parseColor("#6EA8FF")); setPadding(0, dp(12), 0, dp(12))
+            setOnClickListener { onClick() }
+        }
+        fun render() {
+            content.removeAllViews()
+            content.addView(label("Brain", 17f, bold = true))
+            content.addView(label(Brain.status(this), color = "#8E8E96"))
+            if (!Brain.isInstalled(this)) {
+                content.addView(label("The on-device brain lets the assistant understand what it reads without any API key or limit. It needs about 1.6 GB of storage and 2 GB of free memory.", 13f, "#8E8E96"))
+                content.addView(action("Download brain (Wi-Fi only)") {
+                    android.widget.Toast.makeText(this, Brain.startDownload(this), android.widget.Toast.LENGTH_LONG).show(); render()
+                })
+            }
+            val last = p.getLong("learning_last_run", 0L)
+            content.addView(label("Self-learning", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+            content.addView(label("Learns by itself every night while the phone is charging and on Wi-Fi.", 13f, "#8E8E96"))
+            content.addView(label("Notes in library: ${KnowledgeLibrary.count(this)}", color = "#8E8E96"))
+            content.addView(label(if (last == 0L) "Last run: not yet" else "Last run: " +
+                java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(last)) +
+                " (${p.getInt("learning_last_count", 0)} new)", color = "#8E8E96"))
+            content.addView(action("Learn now") {
+                LearningScheduler.runNow(this)
+                android.widget.Toast.makeText(this, "Learning started in the background.", android.widget.Toast.LENGTH_SHORT).show()
+            })
+            content.addView(action("Refresh") { render() })
+            val recent = KnowledgeLibrary.recent(this, 30)
+            if (recent.isNotEmpty()) {
+                content.addView(label("Recently learned", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+                recent.forEach { e ->
+                    content.addView(label(e.title, 14.5f, bold = true))
+                    content.addView(label("${e.source} · ${e.topic}\n${e.summary}", 13f, "#8E8E96").apply { setPadding(0, 0, 0, dp(12)) })
+                }
+            }
+        }
+        render()
+        val sv = ScrollView(this); sv.addView(content)
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        val topBar = FrameLayout(this)
+        topBar.setBackgroundColor(Color.BLACK)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        topBar.addView(TextView(this).apply { text = "Learning"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        dlg.setContentView(root)
+        dlg.show()
+    }
+
     private fun showHealthCheckScreen() {
         val p = getSharedPreferences("p", Context.MODE_PRIVATE)
         val mm = MemoryManager(p)
@@ -3501,6 +3576,8 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Usage.p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        LearningScheduler.ensure(this)
+        if (intent?.getStringExtra("open") == "upgrades") window.decorView.postDelayed({ showUpgradesScreen() }, 600)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT

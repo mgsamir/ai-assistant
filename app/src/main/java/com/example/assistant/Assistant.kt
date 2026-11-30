@@ -878,6 +878,8 @@ The user also runs a small personal defensive-security/monitoring backend (core/
         }
         if (learn) base += "\n\nGUIDED LEARNING MODE is ON. Act like a patient teacher: teach step by step in small easy steps, use simple examples from daily life in India, give only one step at a time (3 to 5 sentences), then ask the user one short question to check understanding or ask if he wants the next step. Do not dump the whole answer at once. This overrides the rule to give complete long answers."
         if (historySummary.isNotBlank()) base += "\n\nCondensed summary of earlier parts of this same conversation (older than what's shown below, kept so context isn't lost in a long chat):$historySummary"
+        val learnedNotes = try { KnowledgeLibrary.relevant(app, lastQuery) } catch (e: Exception) { "" }
+        if (learnedNotes.isNotBlank()) base += "\n\nNotes the assistant learned by itself from public sources (newer than your training; may be wrong, use only if relevant and mention the date when you use them):\n" + learnedNotes
         if (mem.isEmpty()) return base
         return base + "\n\nFacts remembered about the user:\n" + mem.joinToString("\n") { "- $it" }
         }
@@ -1227,7 +1229,10 @@ The user also runs a small personal defensive-security/monitoring backend (core/
         }
     }
 
+    @Volatile private var lastQuery = ""
+
     private fun ask(q: String, att: Pair<String, String>? = null, echo: Boolean = true) {
+        lastQuery = q
         val key = Keys.get(prefs)
         if (key.isEmpty()) {
             mode(0)
