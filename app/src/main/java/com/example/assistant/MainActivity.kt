@@ -2086,14 +2086,14 @@ class MainActivity : Activity() {
             content.addView(label("Brain", 17f, bold = true))
             content.addView(label(Brain.status(this), color = "#8E8E96"))
             if (!Brain.isInstalled(this)) {
-                content.addView(label("The on-device brain lets the assistant understand what it reads without any API key or limit. It needs about 1.6 GB of storage and 2 GB of free memory.", 13f, "#8E8E96"))
-                content.addView(action("Download brain (Wi-Fi only)") {
+                content.addView(label("The on-device brain lets the assistant understand what it reads without any API key or limit. It is a one-time download of about 1.6 GB (make sure your data pack has room) and needs 2 GB of free memory.", 13f, "#8E8E96"))
+                content.addView(action("Download brain (1.6 GB of data)") {
                     android.widget.Toast.makeText(this, Brain.startDownload(this), android.widget.Toast.LENGTH_LONG).show(); render()
                 })
             }
             val last = p.getLong("learning_last_run", 0L)
             content.addView(label("Self-learning", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
-            content.addView(label("Learns by itself every night while the phone is charging and on Wi-Fi.", 13f, "#8E8E96"))
+            content.addView(label("Learns by itself every day while the phone is charging and online. Uses about 10-30 MB of data per day.", 13f, "#8E8E96"))
             content.addView(label("Notes in library: ${KnowledgeLibrary.count(this)}", color = "#8E8E96"))
             content.addView(label(if (last == 0L) "Last run: not yet" else "Last run: " +
                 java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(last)) +

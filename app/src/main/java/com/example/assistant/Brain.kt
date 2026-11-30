@@ -11,7 +11,7 @@ import java.io.File
  * that runs fully offline on the phone -- no API key, no daily limit. It is used by the background
  * learner to read and understand what it fetched, and as a last-resort fallback when no cloud key works.
  *
- * The model file (~1.6 GB) is downloaded once, on Wi-Fi only, by Android's DownloadManager.
+ * The model file (~1.6 GB) is downloaded once (Wi-Fi or mobile data) by Android's DownloadManager.
  */
 object Brain {
     const val MODEL_URL = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.task"
@@ -45,7 +45,7 @@ object Brain {
                 return when (st) {
                     DownloadManager.STATUS_RUNNING -> "Downloading: $pct%"
                     DownloadManager.STATUS_PENDING -> "Download waiting to start"
-                    DownloadManager.STATUS_PAUSED -> "Download paused (waiting for Wi-Fi): $pct%"
+                    DownloadManager.STATUS_PAUSED -> "Download paused (waiting for network): $pct%"
                     DownloadManager.STATUS_FAILED -> "Download failed. Tap Download to try again."
                     else -> "Not installed"
                 }
@@ -67,14 +67,15 @@ object Brain {
         val req = DownloadManager.Request(Uri.parse(MODEL_URL))
             .setTitle("Assistant brain")
             .setDescription("On-device AI model (1.6 GB)")
-            .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
-            .setAllowedOverMetered(false)
+            // Owner uses mobile data only (no Wi-Fi), so allow any network except roaming.
+            .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE)
+            .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationUri(Uri.fromFile(file))
         val id = dm.enqueue(req)
         p.edit().putLong(PREF_DOWNLOAD_ID, id).apply()
-        return "Download started. It runs on Wi-Fi only (about 1.6 GB)."
+        return "Download started (about 1.6 GB of data)."
     }
 
     private fun load(c: Context): LlmInference? {

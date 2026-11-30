@@ -51,12 +51,12 @@ object LearningScheduler {
     private const val NIGHTLY = "self_learning"
     private const val NOW = "self_learning_now"
 
-    /** Once a day, only while the phone is charging, on Wi-Fi, with battery not low (in practice: at night). */
+    /** Once a day, only while the phone is charging and online (Wi-Fi or mobile data), with battery not low (in practice: at night). */
     fun ensure(c: Context) {
         try {
             val constraints = Constraints.Builder()
                 .setRequiresCharging(true)
-                .setRequiredNetworkType(NetworkType.UNMETERED)
+                .setRequiredNetworkType(NetworkType.CONNECTED) // mobile data is fine; owner has no Wi-Fi
                 .setRequiresBatteryNotLow(true)
                 .build()
             val req = PeriodicWorkRequestBuilder<LearningWorker>(1, TimeUnit.DAYS).setConstraints(constraints).build()
