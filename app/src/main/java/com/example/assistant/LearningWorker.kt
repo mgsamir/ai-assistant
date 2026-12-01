@@ -117,16 +117,18 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         private const val STUDY_PROMPT = "You are the study brain of a personal Android assistant that focuses on cybersecurity defense, Linux, AI models, coding and automation for its owner's own devices. " +
             "Read the item and reply in exactly this format, in English:\n" +
             "TOPIC: <2 to 4 words>\n" +
+            "KIND: <exactly one word: procedure, technique, or news>\n" +
             "USEFUL: <yes or no -- yes only if it teaches something concrete and new about these subjects>\n" +
-            "SUMMARY: <the full useful content, kept as detailed as the source: if it is a tutorial, " +
-            "procedure or walkthrough (coding, Linux, configuration, defensive hardening, patching a " +
-            "vulnerability, using a tool), reproduce it as numbered step-by-step instructions with the " +
-            "exact commands/code/settings from the source, not a shortened summary. If it is news or an " +
-            "advisory with no procedure, 3 to 6 sentences with the key facts (names, versions, dates, numbers) is enough. " +
-            "Exception: if the source describes attacking, exploiting, intruding into, or gaining " +
-            "unauthorized access to a system, account, network or device that is not explicitly the " +
-            "reader's own test lab, do NOT reproduce those steps -- write only a short, non-actionable " +
-            "description of what the vulnerability/technique is and how to defend against or detect it>\n" +
+            "SUMMARY: <depends on KIND.\n" +
+            "If KIND is procedure (a tutorial, walkthrough, configuration or hardening/patching guide, how to use a tool): " +
+            "reproduce it as numbered step-by-step instructions with the exact commands/code/settings from the source, not a shortened summary.\n" +
+            "If KIND is news (an advisory or announcement with no procedure to follow): 3 to 6 sentences with the key facts (names, versions, dates, numbers).\n" +
+            "If KIND is technique (the source describes attacking, exploiting, intruding into, or gaining unauthorized " +
+            "access to a system, account, network or device that is not explicitly the reader's own test lab): " +
+            "do NOT reproduce those steps. Instead write EXACTLY these three labeled lines and nothing else:\n" +
+            "Technique: <its name, in a few words>\n" +
+            "How it works: <1 to 3 sentences, conceptual, no working steps/commands/code/payloads>\n" +
+            "Defend or detect: <2 to 4 sentences: concrete signs to watch for and concrete defensive/hardening actions>>\n" +
             "UPGRADE: <one sentence describing a new defensive feature this assistant could add because of this, or none>\n" +
             "CURIOUS: <one related topic you now want to learn next, 2 to 6 words, or none>\n" +
             "You may learn how attacks work (phishing, malware, stalkerware, password cracking, exploits) because a defender must understand both good and bad: summarize how it works, the warning signs and how to defend. " +
@@ -222,9 +224,19 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         val answer = Brain.think(c, STUDY_PROMPT, "Title: ${item.title}\nSource: $srcName\n\n${text.take(6000)}") ?: return
         val topic = field(answer, "TOPIC").ifBlank { srcTopic }
         val useful = field(answer, "USEFUL").lowercase().startsWith("y")
-        val summary = field(answer, "SUMMARY")
+        val kind = field(answer, "KIND").lowercase().trim()
+        var summary = field(answer, "SUMMARY")
+        if (kind == "technique") {
+            // Code-level guardrail, not just a prompt instruction: keep ONLY the three labeled lines.
+            // If the brain didn't follow the format, drop the item rather than risk unvetted content.
+            val technique = Regex("(?im)^\\s*Technique\\s*:\\s*(.+)$").find(summary)?.groupValues?.get(1)?.trim()
+            val how = Regex("(?im)^\\s*How it works\\s*:\\s*(.+)$").find(summary)?.groupValues?.get(1)?.trim()
+            val defend = Regex("(?im)^\\s*Defend( or detect)?\\s*:\\s*(.+)$").find(summary)?.groupValues?.get(2)?.trim()
+            if (technique.isNullOrBlank() || how.isNullOrBlank() || defend.isNullOrBlank()) return
+            summary = "Technique: $technique\nHow it works: $how\nDefend or detect: $defend"
+        }
         if (!useful || summary.length < 40) return
-        KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, srcName, topic, summary, System.currentTimeMillis()))
+        KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, srcName, topic, summary, System.currentTimeMillis(), kind))
         run.learned++
 
         // Curiosity grows: the topic it just learned, and what it now wants to learn next.
@@ -249,6 +261,6 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
     }
 
     private fun field(text: String, name: String): String =
-        Regex("(?im)^\\s*\\**$name\\**\\s*:\\s*(.+?)(?=^\\s*\\**(TOPIC|USEFUL|SUMMARY|UPGRADE|CURIOUS)\\**\\s*:|\\z)", setOf(RegexOption.DOT_MATCHES_ALL))
+        Regex("(?im)^\\s*\\**$name\\**\\s*:\\s*(.+?)(?=^\\s*\\**(TOPIC|KIND|USEFUL|SUMMARY|UPGRADE|CURIOUS)\\**\\s*:|\\z)", setOf(RegexOption.DOT_MATCHES_ALL))
             .find(text)?.groupValues?.get(1)?.trim() ?: ""
 }

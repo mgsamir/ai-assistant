@@ -2229,6 +2229,7 @@ class MainActivity : Activity() {
                     val chapters = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, 0, dp(8)); visibility = if (isOpen) android.view.View.VISIBLE else android.view.View.GONE }
                     book.chapters.forEachIndexed { i, e ->
                         chapters.addView(label("${i + 1}. ${e.title}", 14f, "#FFFFFF", bold = true).apply { setPadding(0, dp(8), 0, dp(2)) })
+                        if (e.kind == "technique") chapters.addView(label("🛡 Defense note -- attack steps withheld, see below", 11.5f, "#E0A030"))
                         chapters.addView(label(e.source, 12f, "#6B6B70"))
                         chapters.addView(label(e.summary, 13f, "#B0B0B6"))
                         chapters.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {

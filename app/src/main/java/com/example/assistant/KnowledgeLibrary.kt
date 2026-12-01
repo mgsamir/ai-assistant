@@ -18,7 +18,9 @@ object KnowledgeLibrary {
         val source: String,
         val topic: String,
         val summary: String,
-        val learnedAt: Long
+        val learnedAt: Long,
+        /** "procedure" (full steps), "technique" (attack/defense note), "news", or "" (older entries). */
+        val kind: String = ""
     )
 
     /** One "book": a topic, with its learned entries as chapters, newest book first. */
@@ -51,7 +53,7 @@ object KnowledgeLibrary {
             (0 until a.length()).mapNotNull { i ->
                 a.optJSONObject(i)?.let { o ->
                     Entry(o.optString("url"), o.optString("title"), o.optString("source"), o.optString("topic"),
-                        o.optString("summary"), o.optLong("at"))
+                        o.optString("summary"), o.optLong("at"), o.optString("kind"))
                 }
             }.toMutableList()
         } catch (_: Exception) { mutableListOf() }
@@ -61,7 +63,7 @@ object KnowledgeLibrary {
         val a = JSONArray()
         items.forEach {
             a.put(JSONObject().put("url", it.url).put("title", it.title).put("source", it.source)
-                .put("topic", it.topic).put("summary", it.summary).put("at", it.learnedAt))
+                .put("topic", it.topic).put("summary", it.summary).put("at", it.learnedAt).put("kind", it.kind))
         }
         val tmp = File(c.filesDir, "knowledge_library.json.tmp")
         tmp.writeText(a.toString())
