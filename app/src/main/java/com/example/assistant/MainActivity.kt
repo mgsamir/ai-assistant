@@ -1676,6 +1676,14 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
         r2e.setOnClickListener { dlg.dismiss(); showLearningScreen() }
         col.addView(r2e)
+        val r2f = LinearLayout(this)
+        r2f.gravity = Gravity.CENTER_VERTICAL
+        r2f.setPadding(0, dp(14), 0, dp(14))
+        r2f.addView(IconView(this).apply { kind = 41 }, LinearLayout.LayoutParams(dp(48), dp(40)))
+        r2f.addView(TextView(this).apply { text = "Threat Library"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        r2f.setOnClickListener { dlg.dismiss(); showThreatLibraryScreen() }
+        col.addView(r2f)
         val r3 = LinearLayout(this)
         r3.gravity = Gravity.CENTER_VERTICAL
         r3.setPadding(0, dp(14), 0, dp(14))
@@ -2084,6 +2092,49 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getStringExtra("open") == "upgrades") showUpgradesScreen()
+    }
+
+    // ---------- Threat Library: MITRE/OWASP defensive knowledge, with source links to open ----------
+    private fun showThreatLibraryScreen() {
+        val dlg = fullDlg()
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30)) }
+        fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
+            text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+        content.addView(label("Defensive Threat Intelligence Library", 17f, bold = true))
+        content.addView(label("MITRE ATT&CK and OWASP mapped knowledge: how to detect and defend. No exploit code is ever stored here.", 13f, "#8E8E96"))
+        val entries = ThreatIntel.all(this).sortedBy { it.topic }
+        entries.forEach { e ->
+            content.addView(label(e.topic + (if (e.mitreId.isNotBlank()) "  (${e.mitreId})" else "") + (if (e.owasp.isNotBlank()) "  [${e.owasp}]" else ""), 15.5f, bold = true).apply { setPadding(0, dp(16), 0, dp(2)) })
+            if (e.iocs.isNotEmpty()) content.addView(label("IOCs: " + e.iocs.joinToString(" | "), 12.5f, "#8E8E96"))
+            if (e.mitigation.isNotEmpty()) content.addView(label("Mitigation: " + e.mitigation.first() + if (e.mitigation.size > 1) " (+${e.mitigation.size - 1} more)" else "", 13f, "#C9C9CE"))
+            e.sources.forEach { src ->
+                content.addView(TextView(this).apply {
+                    text = "→ [${src.kind}] ${src.label}"
+                    textSize = 13f; setTextColor(Color.parseColor("#6EA8FF")); setPadding(0, dp(4), 0, dp(4))
+                    setOnClickListener {
+                        try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(src.url))) }
+                        catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link", android.widget.Toast.LENGTH_SHORT).show() }
+                    }
+                })
+            }
+        }
+        if (entries.isEmpty()) content.addView(label("No entries yet.", color = "#8E8E96"))
+        val sv = ScrollView(this); sv.addView(content)
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        val topBar = FrameLayout(this)
+        topBar.setBackgroundColor(Color.BLACK)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        topBar.addView(TextView(this).apply { text = "Threat Library"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        dlg.setContentView(root)
+        dlg.show()
     }
 
     // ---------- Learning: on-device brain + what the assistant learned by itself ----------
