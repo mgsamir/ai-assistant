@@ -53,4 +53,8 @@ dependencies {
     implementation 'androidx.work:work-runtime-ktx:2.9.1'
     implementation 'com.google.mediapipe:tasks-genai:0.10.24'
     testImplementation 'junit:junit:4.13.2'
+    // The android.jar used for plain JUnit tests only has STUB org.json classes that throw at
+    // runtime. KnowledgeLibrary uses org.json for its on-disk format, so unit tests that touch it
+    // need a real implementation on the test classpath (no Robolectric needed for this).
+    testImplementation 'org.json:json:20231013'
 }
