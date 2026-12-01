@@ -21,9 +21,24 @@ object KnowledgeLibrary {
         val learnedAt: Long
     )
 
+    /** One "book": a topic, with its learned entries as chapters, newest book first. */
+    data class Book(val topic: String, val chapters: List<Entry>)
+
     private const val MAX_ENTRIES = 5000
     private const val MAX_SEEN = 20000
     private val lock = Any()
+
+    private fun normalize(s: String) = s.lowercase().trim().replace(Regex("[^\\p{L}\\p{N} ]"), "").replace(Regex("\\s+"), " ")
+
+    /** True if two chapter titles are close enough to be the same lesson learned twice. */
+    private fun sameChapter(a: String, b: String): Boolean {
+        val na = normalize(a); val nb = normalize(b)
+        if (na.isEmpty() || nb.isEmpty()) return false
+        if (na == nb || na.contains(nb) || nb.contains(na)) return true
+        val wa = na.split(' ').toSet(); val wb = nb.split(' ').toSet()
+        val overlap = wa.intersect(wb).size
+        return overlap >= (minOf(wa.size, wb.size) * 0.7).coerceAtLeast(3.0)
+    }
 
     private fun file(c: Context) = File(c.filesDir, "knowledge_library.json")
     private fun seenFile(c: Context) = File(c.filesDir, "knowledge_seen.txt")
@@ -71,9 +86,33 @@ object KnowledgeLibrary {
     fun add(c: Context, e: Entry) = synchronized(lock) {
         val all = readAll(c)
         if (all.any { it.url == e.url }) return@synchronized
+        // Same book + a near-identical chapter already learned: keep the one entry, don't duplicate it.
+        val dupIdx = all.indexOfFirst { normalize(it.topic) == normalize(e.topic) && sameChapter(it.title, e.title) }
         // Summary can be a full step-by-step (commands, code, numbered steps), so the cap is generous.
-        all.add(e.copy(title = e.title.take(200), summary = e.summary.take(6000), topic = e.topic.take(60)))
+        val clean = e.copy(title = e.title.take(200), summary = e.summary.take(6000), topic = e.topic.take(60))
+        if (dupIdx >= 0) {
+            // Keep whichever version is more complete, but always refresh the "last seen" date.
+            val old = all[dupIdx]
+            all[dupIdx] = (if (clean.summary.length > old.summary.length) clean else old).copy(learnedAt = System.currentTimeMillis())
+        } else {
+            all.add(clean)
+        }
         writeAll(c, all.takeLast(MAX_ENTRIES))
+    }
+
+    /** The library as books: one per topic, chapters inside in the order they were learned. */
+    fun books(c: Context, query: String = ""): List<Book> = synchronized(lock) {
+        val q = normalize(query)
+        val grouped = readAll(c).groupBy { normalize(it.topic) }
+        val books = grouped.values.mapNotNull { group ->
+            val display = group.maxByOrNull { it.learnedAt }?.topic ?: return@mapNotNull null
+            Book(display, group.sortedBy { it.learnedAt })
+        }
+        val filtered = if (q.isBlank()) books else books.mapNotNull { b ->
+            if (normalize(b.topic).contains(q)) b
+            else b.chapters.filter { normalize(it.title).contains(q) || normalize(it.summary).contains(q) }.takeIf { it.isNotEmpty() }?.let { Book(b.topic, it) }
+        }
+        filtered.sortedByDescending { it.chapters.maxOf { e -> e.learnedAt } }
     }
 
     fun count(c: Context): Int = synchronized(lock) { readAll(c).size }

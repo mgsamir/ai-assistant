@@ -2201,38 +2201,58 @@ class MainActivity : Activity() {
             content.addView(action("Refresh") { render() })
             content.addView(label("Knowledge Library", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
             val searchBox = android.widget.EditText(this).apply {
-                hint = "Search what it has learned (e.g. a topic)"
+                hint = "Search a book (topic) or a chapter"
                 setHintTextColor(Color.parseColor("#6B6B70")); setTextColor(Color.WHITE)
                 setBackgroundColor(Color.parseColor("#1A1A1A")); setPadding(dp(12), dp(10), dp(12), dp(10))
             }
             content.addView(searchBox)
             val resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             content.addView(resultsBox)
-            fun renderEntries(list: List<KnowledgeLibrary.Entry>, emptyText: String) {
+            val expanded = mutableSetOf<String>()
+
+            fun renderBooks(q: String) {
                 resultsBox.removeAllViews()
-                if (list.isEmpty()) { resultsBox.addView(label(emptyText, 13f, "#8E8E96")); return }
-                list.forEach { e ->
-                    resultsBox.addView(label(e.title, 14.5f, bold = true))
-                    resultsBox.addView(label("${e.source} · ${e.topic}\n${e.summary}", 13f, "#8E8E96"))
-                    resultsBox.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
-                        setPadding(0, dp(4), 0, dp(12))
-                        setOnClickListener {
-                            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
-                            catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
-                        }
-                    })
+                val books = KnowledgeLibrary.books(this, q)
+                if (books.isEmpty()) {
+                    resultsBox.addView(label(if (q.isBlank()) "Nothing learned yet." else "No matches for \"$q\".", 13f, "#8E8E96"))
+                    return
+                }
+                if (q.isNotBlank()) expanded.addAll(books.map { it.topic }) // searching opens the matching books
+                books.forEach { book ->
+                    val isOpen = book.topic in expanded
+                    val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
+                    row.addView(TextView(this).apply { text = if (isOpen) "▾" else "▸"; setTextColor(Color.parseColor("#6EA8FF")); textSize = 14f },
+                        LinearLayout.LayoutParams(dp(20), -2))
+                    row.addView(label("📘 " + book.topic, 15.5f, "#FFFFFF", bold = true).apply { setPadding(dp(4), 0, 0, 0) },
+                        LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(label("${book.chapters.size} ch.", 12.5f, "#6B6B70"))
+                    val chapters = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, 0, dp(8)); visibility = if (isOpen) android.view.View.VISIBLE else android.view.View.GONE }
+                    book.chapters.forEachIndexed { i, e ->
+                        chapters.addView(label("${i + 1}. ${e.title}", 14f, "#FFFFFF", bold = true).apply { setPadding(0, dp(8), 0, dp(2)) })
+                        chapters.addView(label(e.source, 12f, "#6B6B70"))
+                        chapters.addView(label(e.summary, 13f, "#B0B0B6"))
+                        chapters.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
+                            setPadding(0, dp(4), 0, dp(10))
+                            setOnClickListener {
+                                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
+                                catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
+                            }
+                        })
+                    }
+                    row.setOnClickListener {
+                        if (book.topic in expanded) expanded.remove(book.topic) else expanded.add(book.topic)
+                        renderBooks(searchBox.text?.toString().orEmpty())
+                    }
+                    resultsBox.addView(row)
+                    resultsBox.addView(chapters)
                 }
             }
             searchBox.addTextChangedListener(object : android.text.TextWatcher {
-                override fun afterTextChanged(ed: android.text.Editable?) {
-                    val q = ed?.toString().orEmpty()
-                    if (q.isBlank()) renderEntries(KnowledgeLibrary.recent(this@MainActivity, 30), "Nothing learned yet.")
-                    else renderEntries(KnowledgeLibrary.search(this@MainActivity, q), "No matches for \"$q\".")
-                }
+                override fun afterTextChanged(ed: android.text.Editable?) = renderBooks(ed?.toString().orEmpty())
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             })
-            renderEntries(KnowledgeLibrary.recent(this, 30), "Nothing learned yet.")
+            renderBooks("")
         }
         render()
         val sv = ScrollView(this); sv.addView(content)
