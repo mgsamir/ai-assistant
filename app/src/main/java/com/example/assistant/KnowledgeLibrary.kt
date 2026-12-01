@@ -71,7 +71,8 @@ object KnowledgeLibrary {
     fun add(c: Context, e: Entry) = synchronized(lock) {
         val all = readAll(c)
         if (all.any { it.url == e.url }) return@synchronized
-        all.add(e.copy(title = e.title.take(200), summary = e.summary.take(1500), topic = e.topic.take(60)))
+        // Summary can be a full step-by-step (commands, code, numbered steps), so the cap is generous.
+        all.add(e.copy(title = e.title.take(200), summary = e.summary.take(6000), topic = e.topic.take(60)))
         writeAll(c, all.takeLast(MAX_ENTRIES))
     }
 

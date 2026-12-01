@@ -118,7 +118,15 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             "Read the item and reply in exactly this format, in English:\n" +
             "TOPIC: <2 to 4 words>\n" +
             "USEFUL: <yes or no -- yes only if it teaches something concrete and new about these subjects>\n" +
-            "SUMMARY: <3 to 5 sentences with the key facts: names, versions, dates, numbers, what to do>\n" +
+            "SUMMARY: <the full useful content, kept as detailed as the source: if it is a tutorial, " +
+            "procedure or walkthrough (coding, Linux, configuration, defensive hardening, patching a " +
+            "vulnerability, using a tool), reproduce it as numbered step-by-step instructions with the " +
+            "exact commands/code/settings from the source, not a shortened summary. If it is news or an " +
+            "advisory with no procedure, 3 to 6 sentences with the key facts (names, versions, dates, numbers) is enough. " +
+            "Exception: if the source describes attacking, exploiting, intruding into, or gaining " +
+            "unauthorized access to a system, account, network or device that is not explicitly the " +
+            "reader's own test lab, do NOT reproduce those steps -- write only a short, non-actionable " +
+            "description of what the vulnerability/technique is and how to defend against or detect it>\n" +
             "UPGRADE: <one sentence describing a new defensive feature this assistant could add because of this, or none>\n" +
             "CURIOUS: <one related topic you now want to learn next, 2 to 6 words, or none>\n" +
             "You may learn how attacks work (phishing, malware, stalkerware, password cracking, exploits) because a defender must understand both good and bad: summarize how it works, the warning signs and how to defend. " +
