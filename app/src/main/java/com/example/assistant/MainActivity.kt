@@ -2199,14 +2199,40 @@ class MainActivity : Activity() {
                 android.widget.Toast.makeText(this, "Learning started in the background.", android.widget.Toast.LENGTH_SHORT).show()
             })
             content.addView(action("Refresh") { render() })
-            val recent = KnowledgeLibrary.recent(this, 30)
-            if (recent.isNotEmpty()) {
-                content.addView(label("Recently learned", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
-                recent.forEach { e ->
-                    content.addView(label(e.title, 14.5f, bold = true))
-                    content.addView(label("${e.source} · ${e.topic}\n${e.summary}", 13f, "#8E8E96").apply { setPadding(0, 0, 0, dp(12)) })
+            content.addView(label("Knowledge Library", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+            val searchBox = android.widget.EditText(this).apply {
+                hint = "Search what it has learned (e.g. a topic)"
+                setHintTextColor(Color.parseColor("#6B6B70")); setTextColor(Color.WHITE)
+                setBackgroundColor(Color.parseColor("#1A1A1A")); setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            content.addView(searchBox)
+            val resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            content.addView(resultsBox)
+            fun renderEntries(list: List<KnowledgeLibrary.Entry>, emptyText: String) {
+                resultsBox.removeAllViews()
+                if (list.isEmpty()) { resultsBox.addView(label(emptyText, 13f, "#8E8E96")); return }
+                list.forEach { e ->
+                    resultsBox.addView(label(e.title, 14.5f, bold = true))
+                    resultsBox.addView(label("${e.source} · ${e.topic}\n${e.summary}", 13f, "#8E8E96"))
+                    resultsBox.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
+                        setPadding(0, dp(4), 0, dp(12))
+                        setOnClickListener {
+                            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
+                            catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
+                        }
+                    })
                 }
             }
+            searchBox.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(ed: android.text.Editable?) {
+                    val q = ed?.toString().orEmpty()
+                    if (q.isBlank()) renderEntries(KnowledgeLibrary.recent(this@MainActivity, 30), "Nothing learned yet.")
+                    else renderEntries(KnowledgeLibrary.search(this@MainActivity, q), "No matches for \"$q\".")
+                }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+            renderEntries(KnowledgeLibrary.recent(this, 30), "Nothing learned yet.")
         }
         render()
         val sv = ScrollView(this); sv.addView(content)

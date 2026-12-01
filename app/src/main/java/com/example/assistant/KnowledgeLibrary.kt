@@ -79,6 +79,14 @@ object KnowledgeLibrary {
 
     fun recent(c: Context, n: Int): List<Entry> = synchronized(lock) { readAll(c).takeLast(n).reversed() }
 
+    /** Text search across title/topic/summary, newest first -- for browsing the library by subject. */
+    fun search(c: Context, query: String, limit: Int = 40): List<Entry> = synchronized(lock) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return@synchronized emptyList()
+        readAll(c).filter { (it.title + " " + it.topic + " " + it.summary).lowercase().contains(q) }
+            .sortedByDescending { it.learnedAt }.take(limit)
+    }
+
     /**
      * Notes relevant to what the user just asked, newest first among equally good matches.
      * Returned text is capped so it never crowds out the rest of the prompt.
