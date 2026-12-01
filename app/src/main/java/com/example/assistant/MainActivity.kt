@@ -2232,6 +2232,7 @@ class MainActivity : Activity() {
                         if (e.kind == "technique") chapters.addView(label("🛡 Defense note -- attack steps withheld, see below", 11.5f, "#E0A030"))
                         chapters.addView(label(e.source, 12f, "#6B6B70"))
                         chapters.addView(label(e.summary, 13f, "#B0B0B6"))
+                        if (e.summary.endsWith("…[condensed]")) chapters.addView(label("(shrunk over time to save space; never deleted)", 11.5f, "#6B6B70"))
                         chapters.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
                             setPadding(0, dp(4), 0, dp(10))
                             setOnClickListener {

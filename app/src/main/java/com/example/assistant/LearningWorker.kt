@@ -106,7 +106,8 @@ object UpgradeNotifier {
  *  3. saves it in the Knowledge Library, which later answers draw on
  *  4. if it spots something worth adding to the assistant, it files ONE upgrade request and notifies
  *     the user -- nothing in the app changes until the user taps Approve
- *  5. once a week it also scans its own code (read-only) for weak spots
+ *  5. nothing in the library is ever deleted; chapters older than ~3 months and ~1 year are just shrunk
+ *  6. once a week it also scans its own code (read-only) for weak spots
  */
 class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     companion object {
@@ -183,7 +184,10 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
                 study(run, item, src.name, src.topic)
             }
 
-            // 3. Weekly read-only self-scan of its own code.
+            // 3. Nothing in the library is ever deleted; older chapters are just shrunk to stay small.
+            KnowledgeLibrary.compressAged(c)
+
+            // 4. Weekly read-only self-scan of its own code.
             val lastAudit = p.getLong("self_audit_last", 0L)
             if (run.timeLeft() && auditor.shouldRun(lastRun = lastAudit)) {
                 val report = auditor.audit(SelfAuditor.githubReader(p))

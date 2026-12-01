@@ -26,8 +26,14 @@ object KnowledgeLibrary {
     /** One "book": a topic, with its learned entries as chapters, newest book first. */
     data class Book(val topic: String, val chapters: List<Entry>)
 
-    private const val MAX_ENTRIES = 5000
     private const val MAX_SEEN = 20000
+    private const val CONDENSED_MARK = " …[condensed]"
+    /** Nothing is ever deleted; older chapters are just made smaller over time. */
+    private const val DAY_MS = 86_400_000L
+    private const val AGE_STAGE1_DAYS = 90   // after ~3 months
+    private const val AGE_STAGE2_DAYS = 365  // after ~1 year
+    private const val TARGET_STAGE1 = 900
+    private const val TARGET_STAGE2 = 280
     private val lock = Any()
 
     private fun normalize(s: String) = s.lowercase().trim().replace(Regex("[^\\p{L}\\p{N} ]"), "").replace(Regex("\\s+"), " ")
@@ -99,7 +105,40 @@ object KnowledgeLibrary {
         } else {
             all.add(clean)
         }
-        writeAll(c, all.takeLast(MAX_ENTRIES))
+        // Nothing is dropped: the library only grows, or shrinks per entry through compressAged().
+        writeAll(c, all)
+    }
+
+    private fun shorten(text: String, target: Int): String {
+        if (text.length <= target) return text
+        var cut = text.take(target)
+        val breakAt = maxOf(cut.lastIndexOf('\n'), cut.lastIndexOf(". ") + 1)
+        if (breakAt > target * 0.4) cut = cut.substring(0, breakAt)
+        return cut.trimEnd() + CONDENSED_MARK
+    }
+
+    /**
+     * Shrinks chapters as they age -- never deletes them. A "technique" note is already short and
+     * structured, so it is left alone. Call this occasionally (e.g. once per nightly learning run);
+     * it only rewrites the file when something actually changed.
+     */
+    fun compressAged(c: Context) = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        var changed = false
+        val updated = readAll(c).map { e ->
+            if (e.kind == "technique") return@map e
+            val ageDays = (now - e.learnedAt) / DAY_MS
+            val target = when {
+                ageDays >= AGE_STAGE2_DAYS -> TARGET_STAGE2
+                ageDays >= AGE_STAGE1_DAYS -> TARGET_STAGE1
+                else -> return@map e
+            }
+            val base = e.summary.removeSuffix(CONDENSED_MARK)
+            if (base.length <= target) return@map e
+            changed = true
+            e.copy(summary = shorten(base, target))
+        }
+        if (changed) writeAll(c, updated)
     }
 
     /** The library as books: one per topic, chapters inside in the order they were learned. */
