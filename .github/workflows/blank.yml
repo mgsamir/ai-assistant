@@ -30,6 +30,15 @@ jobs:
           else
             echo "::error::No signing key. Add the DEBUG_KEYSTORE_B64 repository secret."; exit 1
           fi
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          retention-days: 7
+          path: app/build/reports/tests/testDebugUnitTest
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
