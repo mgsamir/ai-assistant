@@ -1,8 +1,6 @@
 package com.example.assistant
 
 import android.util.Xml
-import org.json.JSONArray
-import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.net.HttpURLConnection
 import java.net.URL
@@ -88,33 +86,4 @@ object WebReader {
         .replace(Regex("[ \\t]+"), " ")
         .replace(Regex("\\s*\\n\\s*"), "\n")
         .trim()
-
-    /**
-     * YouTube video -> text, without the YouTube API: reads the caption track (creator-made or
-     * YouTube's automatic one) that the public watch page itself lists. Best-effort: returns null
-     * when the video has no captions or YouTube refuses, and the caller falls back to the description.
-     */
-    fun youtubeTranscript(videoUrl: String, maxChars: Int = 9000): String? {
-        val html = get(videoUrl) ?: return null
-        val start = html.indexOf("\"captionTracks\":")
-        if (start < 0) return null
-        return try {
-            val arrStart = html.indexOf('[', start)
-            var depth = 0; var end = arrStart
-            while (end < html.length) {
-                when (html[end]) { '[' -> depth++; ']' -> { depth--; if (depth == 0) break } }
-                end++
-            }
-            val tracks = JSONArray(html.substring(arrStart, end + 1))
-            var best: JSONObject? = null
-            for (i in 0 until tracks.length()) {
-                val t = tracks.getJSONObject(i); val lang = t.optString("languageCode")
-                if (best == null || lang.startsWith("en") || (lang.startsWith("hi") && !best.optString("languageCode").startsWith("en"))) best = t
-            }
-            val base = best?.optString("baseUrl")?.replace("\\u0026", "&") ?: return null
-            val xml = get(base) ?: return null
-            Regex("(?s)<text[^>]*>(.*?)</text>").findAll(xml).joinToString(" ") { htmlToText(it.groupValues[1]) }
-                .replace("&#39;", "'").take(maxChars).takeIf { it.length > 100 }
-        } catch (_: Exception) { null }
-    }
 }

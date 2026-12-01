@@ -215,7 +215,15 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         val c = run.c
         KnowledgeLibrary.markSeen(c, item.link)
         val isVideo = item.link.contains("youtube.com/watch")
-        val text = (if (isVideo) WebReader.youtubeTranscript(item.link) else WebReader.pageText(item.link)) ?: item.summary
+        if (isVideo) {
+            // No transcript is read: only the video's own title and link are kept.
+            KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, srcName, srcTopic,
+                "YouTube video (title and link only; no transcript is read).", System.currentTimeMillis(), "video"))
+            run.learned++
+            Curiosity.channelOf(item.link)?.let { (id, name) -> Curiosity.creditChannel(c, id, name) }
+            return
+        }
+        val text = WebReader.pageText(item.link) ?: item.summary
         if (text.length < 150) return
 
         if (!run.useBrain) {
@@ -246,8 +254,6 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         // Curiosity grows: the topic it just learned, and what it now wants to learn next.
         Curiosity.grow(c, topic, 0.5)
         Curiosity.grow(c, field(answer, "CURIOUS"), 1.0)
-        // A YouTube channel that taught something useful earns trust; trusted channels get followed.
-        if (isVideo) Curiosity.channelOf(item.link)?.let { (id, name) -> Curiosity.creditChannel(c, id, name) }
 
         val idea = field(answer, "UPGRADE")
         if (run.proposed < MAX_UPGRADES_PER_RUN && idea.length > 20 && !idea.lowercase().startsWith("none")) {
