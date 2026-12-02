@@ -1,6 +1,7 @@
 package com.example.assistant
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -86,6 +87,32 @@ class KnowledgeLibraryTest {
         val active = KnowledgeLibrary.readAllDir(dir).first { it.url == "https://example.com/tech" }
         assertEquals(technique, active.summary)
         assertNull(KnowledgeLibrary.fromArchiveDir(dir, "https://example.com/tech"))
+    }
+
+    @Test fun deletingAChapterRemovesItFromTheActiveLibraryAndTheArchive() {
+        val dir = tmp.newFolder()
+        val longText = "Full original step-by-step text. ".repeat(100)
+        val oldAt = System.currentTimeMillis() - 400L * 86_400_000L
+        KnowledgeLibrary.addDir(dir, entry("https://example.com/keep", title = "Keep me"))
+        KnowledgeLibrary.addDir(dir, entry("https://example.com/delete-me", summary = longText, at = oldAt))
+        KnowledgeLibrary.compressAgedDir(dir) // archives the full original text before condensing it
+        assertNotNull(KnowledgeLibrary.fromArchiveDir(dir, "https://example.com/delete-me"))
+
+        val removed = KnowledgeLibrary.deleteDir(dir, "https://example.com/delete-me")
+
+        assertTrue(removed)
+        val remaining = KnowledgeLibrary.readAllDir(dir)
+        assertEquals(1, remaining.size)
+        assertEquals("https://example.com/keep", remaining[0].url)
+        assertNull(KnowledgeLibrary.fromArchiveDir(dir, "https://example.com/delete-me")) // archive copy also gone
+    }
+
+    @Test fun deletingAUrlThatIsNotInTheLibraryIsANoOp() {
+        val dir = tmp.newFolder()
+        KnowledgeLibrary.addDir(dir, entry("https://example.com/keep"))
+        val removed = KnowledgeLibrary.deleteDir(dir, "https://example.com/not-here")
+        assertFalse(removed)
+        assertEquals(1, KnowledgeLibrary.readAllDir(dir).size)
     }
 
     @Test fun archiveNeverLosesEarlierEntriesWhenMoreAreAppended() {

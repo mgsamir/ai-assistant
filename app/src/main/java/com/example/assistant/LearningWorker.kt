@@ -73,6 +73,35 @@ object LearningScheduler {
     }
 }
 
+/** Short daily notification summarizing what self-learning picked up, so the owner doesn't have to open the app to see it. */
+object LearningReportNotifier {
+    private const val CHANNEL = "learning_reports"
+
+    fun notify(c: Context, learned: Int, topics: List<String>) {
+        if (learned <= 0) return // nothing new tonight: stay quiet, no notification spam
+        try {
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Daily learning report", NotificationManager.IMPORTANCE_LOW))
+            val open = Intent(c, MainActivity::class.java).putExtra("open", "learning")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+            val pi = PendingIntent.getActivity(c, 7002, open, flags)
+            val topicLine = if (topics.isEmpty()) "" else "Studied: ${topics.joinToString(", ")}"
+            val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, CHANNEL) else android.app.Notification.Builder(c)
+            b.setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentTitle("Learned $learned new ${if (learned == 1) "thing" else "things"} today")
+                .setContentText(topicLine)
+                .setStyle(android.app.Notification.BigTextStyle().bigText(
+                    "Learned $learned new note" + (if (learned == 1) "" else "s") + " in the background." +
+                        (if (topicLine.isNotBlank()) "\n$topicLine" else "") + "\n\nTap to open the Library."))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+            nm.notify(7002, b.build())
+        } catch (e: Exception) { android.util.Log.e("Learning", "Report notify failed", e) }
+    }
+}
+
 /** Phone notification when the assistant has an upgrade ready for approval. */
 object UpgradeNotifier {
     private const val CHANNEL = "upgrades"
@@ -152,6 +181,11 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
     override fun doWork(): Result {
         val c = applicationContext
         val p = c.getSharedPreferences("p", Context.MODE_PRIVATE)
+        if (!p.getBoolean("learning_enabled", true)) {
+            // Owner turned background self-learning off from the Learning screen's switch: do
+            // nothing at all this run (no reading, no data used) until they turn it back on.
+            return Result.success()
+        }
         val memory = MemoryManager(p)
         val upgrades = UpgradeManager(memory)
         val auditor = SelfAuditor(memory)
@@ -223,6 +257,7 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             .apply()
         memory.log("self_learning", "Learned ${run.learned} new items" + (if (run.useBrain) "" else " (brain not installed; saved raw notes)") +
             "; chose to study: ${studiedTopics.joinToString(", ")}; upgrades proposed: ${run.proposed}")
+        LearningReportNotifier.notify(c, run.learned, studiedTopics)
         return Result.success()
     }
 

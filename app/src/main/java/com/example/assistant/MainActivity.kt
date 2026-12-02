@@ -2088,10 +2088,13 @@ class MainActivity : Activity() {
         }
     }
 
-    // Opened from the "Upgrade ready" notification while the app is already running.
+    // Opened from the "Upgrade ready" or "Learning update" notification while the app is already running.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getStringExtra("open") == "upgrades") showUpgradesScreen()
+        when (intent.getStringExtra("open")) {
+            "upgrades" -> showUpgradesScreen()
+            "learning" -> showLearningScreen()
+        }
     }
 
     // ---------- Threat Library: MITRE/OWASP defensive knowledge, with source links to open ----------
@@ -2178,8 +2181,21 @@ class MainActivity : Activity() {
                 android.widget.Toast.makeText(this, Brain.startDownload(this), android.widget.Toast.LENGTH_LONG).show(); render()
             })
             val last = p.getLong("learning_last_run", 0L)
-            content.addView(label("Self-learning", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+            val headerRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(18), 0, dp(6)) }
+            headerRow.addView(label("Self-learning", 17f, bold = true).apply { setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            val learningSwitch = android.widget.Switch(this).apply {
+                isChecked = p.getBoolean("learning_enabled", true)
+                setOnCheckedChangeListener { _, checked ->
+                    p.edit().putBoolean("learning_enabled", checked).apply()
+                    android.widget.Toast.makeText(this@MainActivity,
+                        if (checked) "Self-learning turned on." else "Self-learning turned off. Nothing new will be read until you turn it back on.",
+                        android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            headerRow.addView(learningSwitch)
+            content.addView(headerRow)
             content.addView(label("Learns by itself every day while the phone is charging and online. It decides what to learn, searches the web and YouTube by itself, and follows useful channels. Uses about 10-30 MB of data per day.", 13f, "#8E8E96"))
+            content.addView(label("Today's report", 15.5f, "#FFFFFF", bold = true).apply { setPadding(0, dp(10), 0, dp(2)) })
             content.addView(label("Notes in library: ${KnowledgeLibrary.count(this)}", color = "#8E8E96"))
             content.addView(label(if (last == 0L) "Last run: not yet" else "Last run: " +
                 java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(last)) +
@@ -2195,8 +2211,12 @@ class MainActivity : Activity() {
                 content.addView(label(followed.joinToString("\n") { "\u2022 ${it.name}" }, 13.5f, "#8E8E96"))
             }
             content.addView(action("Learn now") {
-                LearningScheduler.runNow(this)
-                android.widget.Toast.makeText(this, "Learning started in the background.", android.widget.Toast.LENGTH_SHORT).show()
+                if (!p.getBoolean("learning_enabled", true)) {
+                    android.widget.Toast.makeText(this, "Self-learning is turned off. Turn it on above first.", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    LearningScheduler.runNow(this)
+                    android.widget.Toast.makeText(this, "Learning started in the background.", android.widget.Toast.LENGTH_SHORT).show()
+                }
             })
             content.addView(action("Refresh") { render() })
             content.addView(label("Knowledge Library", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
@@ -2241,10 +2261,21 @@ class MainActivity : Activity() {
                             }
                         })
                         chapters.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
-                            setPadding(0, dp(4), 0, dp(10))
+                            setPadding(0, dp(4), 0, dp(4))
                             setOnClickListener {
                                 try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
                                 catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
+                            }
+                        })
+                        chapters.addView(label("Delete this note", 13f, "#FF6B6B").apply {
+                            setPadding(0, 0, 0, dp(10))
+                            setOnClickListener {
+                                android.app.AlertDialog.Builder(this@MainActivity).setTitle("Delete this note?").setMessage(e.title)
+                                    .setPositiveButton("Delete") { _, _ ->
+                                        KnowledgeLibrary.delete(this@MainActivity, e.url)
+                                        renderBooks(searchBox.text?.toString().orEmpty())
+                                    }
+                                    .setNegativeButton("Keep", null).show()
                             }
                         })
                     }
@@ -3728,7 +3759,10 @@ class MainActivity : Activity() {
         super.onCreate(b)
         Usage.p = getSharedPreferences("p", Context.MODE_PRIVATE)
         LearningScheduler.ensure(this)
-        if (intent?.getStringExtra("open") == "upgrades") window.decorView.postDelayed({ showUpgradesScreen() }, 600)
+        when (intent?.getStringExtra("open")) {
+            "upgrades" -> window.decorView.postDelayed({ showUpgradesScreen() }, 600)
+            "learning" -> window.decorView.postDelayed({ showLearningScreen() }, 600)
+        }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT

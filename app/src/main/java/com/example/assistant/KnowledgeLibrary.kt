@@ -99,6 +99,21 @@ object KnowledgeLibrary {
         seenFile(dir).appendText(url.replace("\n", " ") + "\n")
     }
 
+    /**
+     * Removes one chapter the owner chose to delete from the review screen -- from the active
+     * library AND from the archive (if it was ever condensed there), since this is an explicit,
+     * one-off owner decision, not the automatic aging/condensing path which never deletes anything.
+     * Returns true if a chapter with this URL was found and removed.
+     */
+    internal fun deleteDir(dir: File, url: String): Boolean {
+        val all = readAllDir(dir)
+        val removed = all.removeAll { it.url == url }
+        if (removed) writeAllDir(dir, all)
+        val archived = readJson(archiveFile(dir))
+        if (archived.removeAll { it.url == url }) writeJson(archiveFile(dir), archived)
+        return removed
+    }
+
     internal fun addDir(dir: File, e: Entry) {
         val all = readAllDir(dir)
         // Merge ONLY on an exact same URL. Two different URLs are always kept as two separate
@@ -171,6 +186,8 @@ object KnowledgeLibrary {
     fun seen(c: Context, url: String): Boolean = synchronized(lock) { seenDir(c.filesDir, url) }
     fun markSeen(c: Context, url: String) = synchronized(lock) { markSeenDir(c.filesDir, url) }
     fun add(c: Context, e: Entry) = synchronized(lock) { addDir(c.filesDir, e) }
+    /** Owner-initiated delete from the Library screen's Keep/Delete review -- see [deleteDir]. */
+    fun delete(c: Context, url: String): Boolean = synchronized(lock) { deleteDir(c.filesDir, url) }
     fun compressAged(c: Context) = synchronized(lock) { compressAgedDir(c.filesDir) }
     fun books(c: Context, query: String = ""): List<Book> = synchronized(lock) { booksDir(c.filesDir, query) }
     fun count(c: Context): Int = synchronized(lock) { readAllDir(c.filesDir).size }
