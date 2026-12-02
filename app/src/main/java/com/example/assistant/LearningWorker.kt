@@ -182,10 +182,18 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             }
 
             // 2. Regular sources, plus YouTube channels it decided to follow by itself.
+            // Each NAMED source (LearningSources.all) self-heals its own URL if the site moves its
+            // feed: a repeated 404 triggers a search for a replacement, but only ever adopts one on a
+            // domain already on the trusted list -- see SourceLinkHealer.
             val sources = (LearningSources.all + Curiosity.followedSources(c)).shuffled()
             val queue = sources.flatMap { s ->
                 if (!run.timeLeft()) emptyList()
-                else SourcePolicy.feedIfAllowed(c, s.url, 8).filterNot { KnowledgeLibrary.seen(c, it.link) }.map { s to it }
+                else {
+                    val activeUrl = SourceLinkHealer.resolvedUrl(c, s)
+                    val fetch = SourcePolicy.feedIfAllowedDetailed(c, activeUrl, 8)
+                    SourceLinkHealer.noteResultAndHealIfNeeded(c, s, fetch.status)
+                    fetch.items.filterNot { KnowledgeLibrary.seen(c, it.link) }.map { s to it }
+                }
             }.shuffled()
             for ((src, item) in queue) {
                 if (!run.timeLeft() || run.learned >= MAX_ITEMS_PER_RUN || isStopped) break

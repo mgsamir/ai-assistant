@@ -367,12 +367,21 @@ object SourcePolicy {
     }
 
     /** Same gating as [pageTextIfAllowed], for a source's RSS/Atom feed (preferred over scraping its pages). */
-    fun feedIfAllowed(c: Context, url: String, limit: Int = 15): List<WebReader.Item> {
-        if (!check(c, url).allowed) return emptyList()
+    fun feedIfAllowed(c: Context, url: String, limit: Int = 15): List<WebReader.Item> = feedIfAllowedDetailed(c, url, limit).items
+
+    data class FeedFetch(val status: Int, val items: List<WebReader.Item>)
+
+    /**
+     * Same as [feedIfAllowed], but also returns the HTTP status (-2 if policy itself refused the
+     * read, e.g. pending/denied/robots-disallowed/previously-blocked) so a caller such as
+     * SourceLinkHealer can tell "this exact link is gone (404)" apart from "not allowed to read it".
+     */
+    fun feedIfAllowedDetailed(c: Context, url: String, limit: Int = 15): FeedFetch {
+        if (!check(c, url).allowed) return FeedFetch(-2, emptyList())
         waitForSlot(url)
         val (status, body) = WebReader.getWithStatus(url, 1_500_000)
         reportFetchResult(c, url, status, body)
-        if (status !in 200..299 || body == null) return emptyList()
-        return WebReader.itemsFromFeedXml(body, limit)
+        val items = if (status in 200..299 && body != null) WebReader.itemsFromFeedXml(body, limit) else emptyList()
+        return FeedFetch(status, items)
     }
 }
