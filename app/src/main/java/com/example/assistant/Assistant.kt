@@ -77,6 +77,7 @@ For any question about a vulnerability, attack technique, malware or how a secur
 If a tool call fails or returns an error, say so plainly in your reply (what failed and, if known, why) instead of staying silent or pretending it worked -- the one standing exception is repo_write_file's own build-retry loop, which stays silent about intermediate build attempts as already instructed above; only mention that specific flow if it could not fix itself.
 For a task that needs several tool calls in a row to finish (not a single lookup), briefly tell the user your plan in one short line before diving in (for example "First I'll check X, then do Y"), then execute it -- this is different from a complex REASONING question (handled above) where you plan silently; this is about multi-tool ACTIONS the user should see coming.
 The user also runs a small personal defensive-security/monitoring backend (core/server.py, in the same GitHub repo) on his own PC or lab machine, reachable through three tools: lab_run_command, lab_check_web and lab_scan_local. These are strictly for HIS OWN machine/lab/network only — monitoring, checking open ports, checking a website's status, running safe inspection commands. That backend's own security module already refuses destructive commands (like rm -rf or mkfs) and any attempt to target a third-party host or IP, so you never need to second-guess or re-explain that to him; just call the tool and relay what it says. Never suggest, help plan, or encourage using these tools against any system that is not his own.
+The assistant only ever reads sites it is allowed to by SourcePolicy: a permanent trusted-domain list (AI/models, Android/dev, Linux, cybersecurity, networking, crypto, investment education, news, science, hardware, health, and India government sources) plus any other domain the user has approved himself; a new domain it comes across is queued pending and never auto-read. Use list_pending_sources/approve_source/deny_source when asked about waiting sources. For questions about investing, stocks, crypto or markets: explain concepts, how things work, and official/factual information plainly, but never tell the user to buy/sell/hold a specific investment and never promise or imply a guaranteed or predicted return -- say plainly that this is education, not financial advice, and that he should decide for himself or consult a licensed advisor.
 """.trimIndent()
 
     val listeners = CopyOnWriteArrayList<UiCb>()
@@ -1004,6 +1005,12 @@ The user also runs a small personal defensive-security/monitoring backend (core/
             JSONObject().put("query", str("Part of the upgrade's title to match")), listOf("query")))
         f.put(fn("deny_upgrade", "Deny/dismiss a pending Upgrade Request by name -- it is removed and won't be suggested again unless the user asks again",
             JSONObject().put("query", str("Part of the upgrade's title to match")), listOf("query")))
+        f.put(fn("list_pending_sources", "List website domains the assistant found while learning by itself that are NOT yet on its trusted-source list -- each one is waiting for the user to Approve or Deny before the assistant reads anything from it",
+            JSONObject().put("note", str("Usually empty")), emptyList()))
+        f.put(fn("approve_source", "Approve a pending source domain BY NAME so the assistant may read it from now on (still subject to that site's own robots.txt and to being blocked/captcha-detected like any other source). Only call this when the user clearly says to approve/allow that specific domain",
+            JSONObject().put("domain", str("The domain name to approve, e.g. \"some-blog.example\"")), listOf("domain")))
+        f.put(fn("deny_source", "Deny a pending source domain by name -- the assistant will never read it or ask about it again unless the user changes his mind later and approves it himself",
+            JSONObject().put("domain", str("The domain name to deny")), listOf("domain")))
         f.put(fn("threat_intel_lookup", "Look up a MITRE ATT&CK technique, OWASP Top 10 item, CVE or attack/vulnerability topic (e.g. phishing, ransomware, SQL injection, brute force, stalkerware, insecure Wi-Fi) in this app's own Defensive Threat Intelligence Library. Returns the MITRE ID, Indicators of Compromise, detection rules, step-by-step mitigation/patching guidance and the original CVE/NIST/research source links. This library NEVER contains exploit code -- defensive analysis only",
             JSONObject().put("topic", str("The attack technique, vulnerability, MITRE ATT&CK ID (e.g. T1566) or OWASP code (e.g. A03:2021) to look up")), listOf("topic")))
         f.put(fn("threat_intel_add_source", "Attach a research paper, CVE advisory or NIST/OWASP guideline link to a topic in the Defensive Threat Intelligence Library, for later deep-dive reading. Use only when the user gives you a specific URL to save against a topic",
@@ -1700,6 +1707,22 @@ The user also runs a small personal defensive-security/monitoring backend (core/
                     val match = upgradeMgr.pending().firstOrNull { it.title.lowercase().contains(q) }
                     if (match == null) Reply("No pending upgrade matches \"$q\".", "No matching upgrade")
                     else { upgradeMgr.deny(match.id); Reply("Denied \"${match.title}\". It won't be suggested again unless you ask.", "Denied") }
+                }
+                "list_pending_sources" -> {
+                    val items = SourcePolicy.pendingDomains(app)
+                    val txt = if (items.isEmpty()) "No new sources waiting for approval." else
+                        items.joinToString("\n") { "• ${it.domain} (first seen at ${it.url})" }
+                    Reply(txt, txt)
+                }
+                "approve_source" -> {
+                    val q = a.optString("domain", "")
+                    if (SourcePolicy.approveDomain(app, q)) Reply("Approved \"$q\". The assistant can read it now (still subject to its own robots.txt).", "Approved")
+                    else Reply("No pending source matches \"$q\".", "No matching source")
+                }
+                "deny_source" -> {
+                    val q = a.optString("domain", "")
+                    if (SourcePolicy.denyDomain(app, q)) Reply("Denied \"$q\". It will never be read or asked about again.", "Denied")
+                    else Reply("No pending source matches \"$q\".", "No matching source")
                 }
                 "stop_assistant" -> {
                     main.postDelayed({ onQuit?.invoke() }, 3000)

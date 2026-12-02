@@ -139,7 +139,9 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             "UPGRADE: <one sentence describing a new defensive feature this assistant could add because of this, or none>\n" +
             "CURIOUS: <one related topic you now want to learn next, 2 to 6 words, or none>\n" +
             "You may learn how attacks work (phishing, malware, stalkerware, password cracking, exploits) because a defender must understand both good and bad: summarize how it works, the warning signs and how to defend. " +
-            "Do not copy step-by-step attack instructions, exploit code or working tools into the summary, and never suggest upgrades that attack, track or spy on other people or devices."
+            "Do not copy step-by-step attack instructions, exploit code or working tools into the summary, and never suggest upgrades that attack, track or spy on other people or devices. " +
+            "If the item is about investing, stocks, crypto or markets: summarize it as education only (concepts, definitions, how something works, historical facts) -- " +
+            "never as a recommendation to buy/sell/hold a specific investment, and never state or imply a guaranteed or predicted return."
     }
 
     private class Run(val c: Context, val upgrades: UpgradeManager, val useBrain: Boolean, val deadline: Long) {

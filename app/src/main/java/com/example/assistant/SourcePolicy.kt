@@ -8,12 +8,16 @@ import java.net.URL
 
 /**
  * Decides which public pages the assistant is allowed to read by itself, and remembers every
- * decision. The SAME rule applies to every domain, the seed-trusted ones included (see
- * SEED_ALLOWLIST): its robots.txt must allow the path, and the site must not be blocking
- * automated reading (captcha, login wall, 403, 429). A site that blocks us is never retried.
- * Nothing here ever asks the owner about an unknown site or shows it to him -- it is just quietly
- * skipped, logged, and left alone; only what passes this check is ever read, learned from, or
- * cited as a source link.
+ * decision. Reading a domain requires BOTH of these:
+ *  1. it is on SEED_ALLOWLIST (the owner's permanent trusted list) or was approved by him once
+ *     after showing up as "pending" -- a domain neither trusted nor yet approved is never auto-read,
+ *     and one he denied is never re-asked about;
+ *  2. its own robots.txt allows the path, and it isn't blocking automated reading (captcha, login
+ *     wall, 403, 429) -- this applies EXACTLY the same to a trusted-list domain as to any other,
+ *     being on the list never skips it.
+ * A site that blocks us is never retried. The owner is never asked or shown anything about a new or
+ * skipped domain here -- it is quietly left pending (see pendingDomains/approveDomain/denyDomain),
+ * logged, and left alone until he chooses to look.
  *
  * Internal functions take a plain `dir: File` (and, for robots.txt, an injected fetcher) so this
  * whole file is unit-testable on the JVM with a temp directory and a fake network -- no Android
@@ -21,16 +25,58 @@ import java.net.URL
  */
 object SourcePolicy {
     /**
-     * A well-known starting point of trusted domains. They get EXACTLY the same robots.txt and
-     * block check as any other domain below -- being on this list never skips that check. Any
-     * other domain the assistant finds through its own curiosity/search is judged by that same
-     * general rule, not by whether it is named here.
+     * The owner's permanent list of trusted domains, across every topic discussed so far (AI/models,
+     * Android/mobile, programming, Linux, cybersecurity defense, networking, crypto, investment
+     * education, market/tech news, science, hardware, health, India government/security). They get
+     * EXACTLY the same robots.txt and block check as any other domain below -- being on this list
+     * never skips that check.
+     *
+     * A domain NOT on this list is not auto-trusted: it goes into a pending queue for the owner to
+     * approve once (see registerPendingDir/approveDomainDir), it is never silently read, and the
+     * owner is never shown or asked about it until he actually looks at the pending list himself.
      */
     val SEED_ALLOWLIST: Set<String> = setOf(
-        "developer.android.com", "kotlinlang.org", "developer.mozilla.org", "nvd.nist.gov",
-        "cisa.gov", "github.com", "github.blog", "huggingface.co", "arxiv.org", "lwn.net",
-        "android-developers.googleblog.com", "bleepingcomputer.com", "thehackernews.com",
-        "feedburner.com", "hnrss.org", "ollama.com", "youtube.com"
+        // AI and models
+        "ai.google.dev", "huggingface.co", "qwenlm.github.io", "ai.meta.com", "docs.mistral.ai",
+        "openai.com", "platform.openai.com", "anthropic.com", "docs.anthropic.com", "console.groq.com",
+        "openrouter.ai", "ollama.com", "github.com", "github.blog", "developers.google.com", "fast.ai", "coursera.org",
+        // Android and mobile development
+        "developer.android.com", "android-developers.googleblog.com", "source.android.com",
+        "flutter.dev", "reactnative.dev", "developer.apple.com",
+        // Programming and coding
+        "freecodecamp.org", "python.org", "docs.python.org", "khanacademy.org", "theodinproject.com",
+        "exercism.org", "kotlinlang.org", "play.kotlinlang.org", "docs.oracle.com", "developer.mozilla.org",
+        "typescriptlang.org", "doc.rust-lang.org", "go.dev", "git-scm.com", "docs.github.com",
+        "postgresql.org", "sqlite.org", "stackoverflow.com",
+        // Linux and open source
+        "man7.org", "kernel.org", "linuxjourney.com", "ubuntu.com", "debian.org", "wiki.archlinux.org",
+        "training.linuxfoundation.org", "gnu.org", "access.redhat.com",
+        // Cybersecurity (defense and understanding)
+        "attack.mitre.org", "nvd.nist.gov", "cve.mitre.org", "nist.gov", "csrc.nist.gov", "owasp.org",
+        "cisa.gov", "cert-in.org.in", "msrc.microsoft.com", "projectzero.google", "sans.org",
+        "cybrary.it", "netacad.com", "tryhackme.com", "hackthebox.com",
+        "bleepingcomputer.com", "thehackernews.com", "feedburner.com", "hnrss.org", "lwn.net",
+        // Networking
+        "cloudflare.com", "rfc-editor.org",
+        // Crypto and blockchain (basics/official only)
+        "bitcoin.org", "ethereum.org", "coinbase.com", "sec.gov", "rbi.org.in",
+        // Investment and markets (education only -- see the assistant's own rule against stock-pick/guaranteed-return advice)
+        "investor.sebi.gov.in", "investor.gov", "nseindia.com", "amfiindia.com", "investopedia.com",
+        "bogleheads.org", "bseindia.com",
+        // Market and economy news (headlines)
+        "reuters.com", "bloomberg.com", "ft.com", "economictimes.indiatimes.com", "livemint.com", "moneycontrol.com",
+        // Tech news
+        "arstechnica.com", "theverge.com", "techcrunch.com", "news.ycombinator.com", "bbc.com",
+        // Science and research
+        "arxiv.org", "wikipedia.org", "ocw.mit.edu",
+        // Hardware and devices
+        "raspberrypi.com", "docs.arduino.cc", "learn.adafruit.com",
+        // Health (general info)
+        "who.int", "cdc.gov", "nhs.uk",
+        // India government (tech and security)
+        "meity.gov.in",
+        // Discovery/meta (search and video lookup, not content itself)
+        "youtube.com"
     )
 
     data class Decision(val allowed: Boolean, val reason: String)
@@ -43,6 +89,7 @@ object SourcePolicy {
     internal fun robotsCacheFile(dir: File) = File(dir, "robots_cache.json")
     internal fun manualCheckFile(dir: File) = File(dir, "manual_check.json")
     internal fun logFile(dir: File) = File(dir, "source_policy_log.txt")
+    internal fun domainsFile(dir: File) = File(dir, "pending_domains.json")
 
     fun host(url: String): String? = try { URL(url).host?.removePrefix("www.")?.lowercase() } catch (_: Exception) { null }
     private fun urlPath(url: String): String = try { URL(url).path.ifEmpty { "/" } } catch (_: Exception) { "/" }
@@ -136,6 +183,69 @@ object SourcePolicy {
         writeManualCheck(f, s)
     }
 
+    // ---------- domains outside SEED_ALLOWLIST: owner approves each one, once ----------
+    data class PendingDomainEntry(val domain: String, val url: String, val at: Long)
+
+    private fun readDomains(f: File): MutableMap<String, JSONObject> {
+        if (!f.exists()) return mutableMapOf()
+        return try {
+            val o = JSONObject(f.readText())
+            val m = mutableMapOf<String, JSONObject>()
+            val keys = o.keys()
+            while (keys.hasNext()) { val k = keys.next(); m[k] = o.getJSONObject(k) }
+            m
+        } catch (_: Exception) { mutableMapOf() }
+    }
+
+    private fun writeDomains(f: File, m: Map<String, JSONObject>) {
+        val o = JSONObject()
+        m.forEach { (k, v) -> o.put(k, v) }
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.writeText(o.toString())
+        tmp.renameTo(f)
+    }
+
+    /** "pending" / "approved" / "denied", or null if this host has never been seen before. */
+    internal fun domainStatusDir(dir: File, host: String): String? = synchronized(lock) {
+        readDomains(domainsFile(dir))[host]?.optString("status")
+    }
+
+    /** Records a new domain as pending approval. Returns true only the first time -- a domain already
+     *  known (pending, approved or denied) is left exactly as it was. */
+    internal fun registerPendingDir(dir: File, host: String, url: String): Boolean = synchronized(lock) {
+        val f = domainsFile(dir)
+        val m = readDomains(f)
+        if (m.containsKey(host)) return@synchronized false
+        m[host] = JSONObject().put("url", url).put("at", System.currentTimeMillis()).put("status", "pending")
+        writeDomains(f, m)
+        true
+    }
+
+    internal fun approveDomainDir(dir: File, host: String) = synchronized(lock) {
+        val f = domainsFile(dir)
+        val m = readDomains(f)
+        val e = m[host] ?: JSONObject().put("url", "").put("at", System.currentTimeMillis())
+        e.put("status", "approved")
+        m[host] = e
+        writeDomains(f, m)
+    }
+
+    /** A denied domain is never re-asked about -- same spirit as denied Upgrades. */
+    internal fun denyDomainDir(dir: File, host: String) = synchronized(lock) {
+        val f = domainsFile(dir)
+        val m = readDomains(f)
+        val e = m[host] ?: JSONObject().put("url", "").put("at", System.currentTimeMillis())
+        e.put("status", "denied")
+        m[host] = e
+        writeDomains(f, m)
+    }
+
+    internal fun pendingDomainsDir(dir: File): List<PendingDomainEntry> = synchronized(lock) {
+        readDomains(domainsFile(dir)).filter { it.value.optString("status") == "pending" }
+            .map { (h, e) -> PendingDomainEntry(h, e.optString("url"), e.optLong("at")) }
+            .sortedBy { it.at }
+    }
+
     /** True if a fetched page's status or body looks like a block (captcha, login wall, denied). */
     internal fun looksBlocked(status: Int, body: String?): Boolean {
         if (status == 403 || status == 429) return true
@@ -164,13 +274,37 @@ object SourcePolicy {
     }
 
     /**
-     * Should the assistant read this URL right now? Checks, in order: already known to block us
-     * (never retried), then robots.txt (cached 24h). Logs every decision either way. Whether the
-     * domain is on SEED_ALLOWLIST only changes the logged reason, never the outcome.
+     * Should the assistant read this URL right now? Checks, in order:
+     *  1. already known to block us (never retried)
+     *  2. on the trusted list, or a domain the owner already approved -- if a domain was denied, or
+     *     is neither trusted nor yet approved, it is skipped and (the first time) queued as pending;
+     *     the owner is never asked or shown anything about it here, he only sees it if he opens the
+     *     pending list himself
+     *  3. robots.txt (cached 24h), for any domain that passed step 2
+     * Every decision is logged either way.
      */
     internal fun checkDir(dir: File, url: String, fetchRobots: (String) -> String?): Decision {
         if (isManualCheckDir(dir, url)) {
             val d = Decision(false, "previously blocked (captcha/login/403/429); not retried")
+            logDir(dir, url, false, d.reason)
+            return d
+        }
+        val h = host(url)
+        if (h == null) {
+            val d = Decision(false, "not a valid https URL")
+            logDir(dir, url, false, d.reason)
+            return d
+        }
+        val status = domainStatusDir(dir, h)
+        if (!isSeedTrusted(url) && status != "approved") {
+            val d = when (status) {
+                "denied" -> Decision(false, "domain was denied by the owner; not read")
+                else -> {
+                    val wasNew = registerPendingDir(dir, h, url)
+                    Decision(false, if (wasNew) "new domain outside the trusted list; added to pending approval"
+                                     else "domain still awaiting the owner's approval; not read yet")
+                }
+            }
             logDir(dir, url, false, d.reason)
             return d
         }
@@ -180,7 +314,7 @@ object SourcePolicy {
             logDir(dir, url, false, d.reason)
             return d
         }
-        val d = Decision(true, if (isSeedTrusted(url)) "seed-trusted domain; robots.txt allows this path" else "robots.txt allows this path; no known block")
+        val d = Decision(true, if (isSeedTrusted(url)) "trusted-list domain; robots.txt allows this path" else "owner-approved domain; robots.txt allows this path")
         logDir(dir, url, true, d.reason)
         return d
     }
@@ -197,6 +331,25 @@ object SourcePolicy {
     fun check(c: Context, url: String): Decision = checkDir(c.filesDir, url) { WebReader.get(it, 200_000) }
     fun reportFetchResult(c: Context, url: String, status: Int, body: String?) = reportFetchResultDir(c.filesDir, url, status, body)
     fun waitForSlot(url: String) { host(url)?.let { waitForSlotHost(it) } }
+
+    /** Domains waiting for the owner's one-time approval, oldest first. */
+    fun pendingDomains(c: Context): List<PendingDomainEntry> = pendingDomainsDir(c.filesDir)
+
+    /** Approves a domain by name or by a URL on it (matched against the pending list); true if found. */
+    fun approveDomain(c: Context, nameOrUrl: String): Boolean {
+        val h = (host(nameOrUrl) ?: nameOrUrl.trim().lowercase().removePrefix("www."))
+        val match = pendingDomains(c).map { it.domain }.firstOrNull { it == h || it.contains(h) || h.contains(it) } ?: return false
+        approveDomainDir(c.filesDir, match)
+        return true
+    }
+
+    /** Denies a domain by name or by a URL on it; true if found. It is never asked about again. */
+    fun denyDomain(c: Context, nameOrUrl: String): Boolean {
+        val h = (host(nameOrUrl) ?: nameOrUrl.trim().lowercase().removePrefix("www."))
+        val match = pendingDomains(c).map { it.domain }.firstOrNull { it == h || it.contains(h) || h.contains(it) } ?: return false
+        denyDomainDir(c.filesDir, match)
+        return true
+    }
 
     /**
      * The one entry point learning code should use to read a page's clean text, instead of calling
