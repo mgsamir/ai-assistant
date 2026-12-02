@@ -79,8 +79,10 @@ class SourcePolicyTest {
 
     @Test fun everyDecisionIsLogged() {
         val dir = tmp.newFolder()
-        SourcePolicy.checkDir(dir, "https://example.com/ok") { "User-agent: *\n" }
-        SourcePolicy.checkDir(dir, "https://example.com/blocked-path") { "User-agent: *\nDisallow: /blocked-path\n" }
+        // Same host -> one shared robots.txt body for both paths (it's cached per host, not per call).
+        val robots = "User-agent: *\nDisallow: /blocked-path\n"
+        SourcePolicy.checkDir(dir, "https://example.com/ok") { robots }
+        SourcePolicy.checkDir(dir, "https://example.com/blocked-path") { robots }
         val log = SourcePolicy.logFile(dir).readText()
         assertTrue(log.contains("ALLOW") && log.contains("https://example.com/ok"))
         assertTrue(log.contains("SKIP") && log.contains("https://example.com/blocked-path"))
