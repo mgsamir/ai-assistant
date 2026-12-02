@@ -101,7 +101,10 @@ object UpgradeNotifier {
  * Background self-learning, like Ultron reading the internet -- but on a phone, a little every night.
  *  0. CURIOSITY: it chooses by itself what it wants to learn (its growing interests + the owner's
  *     recent questions) and searches the open web and YouTube for it -- no API key
- *  1. reads new items from the public sources and channels it follows (web pages, release notes, YouTube captions)
+ *  1. reads new items from the public sources and channels it follows (RSS/feeds first, then pages),
+ *     every read gated by SourcePolicy -- robots.txt must allow it and the site must not be blocking
+ *     automated reading; a site that fails is skipped silently (never asked about, never shown) and,
+ *     if it blocked us, never retried
  *  2. the on-device brain understands each one and keeps only what is useful
  *  3. saves it in the Knowledge Library, which later answers draw on
  *  4. if it spots something worth adding to the assistant, it files ONE upgrade request and notifies
@@ -180,7 +183,7 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             val sources = (LearningSources.all + Curiosity.followedSources(c)).shuffled()
             val queue = sources.flatMap { s ->
                 if (!run.timeLeft()) emptyList()
-                else WebReader.feed(s.url, 8).filterNot { KnowledgeLibrary.seen(c, it.link) }.map { s to it }
+                else SourcePolicy.feedIfAllowed(c, s.url, 8).filterNot { KnowledgeLibrary.seen(c, it.link) }.map { s to it }
             }.shuffled()
             for ((src, item) in queue) {
                 if (!run.timeLeft() || run.learned >= MAX_ITEMS_PER_RUN || isStopped) break
@@ -226,7 +229,9 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             Curiosity.channelOf(item.link)?.let { (id, name) -> Curiosity.creditChannel(c, id, name) }
             return
         }
-        val text = WebReader.pageText(item.link) ?: item.summary
+        // SourcePolicy decides if this page may be read at all (robots.txt, not previously
+        // blocked); the owner is never asked and never shown anything about a skipped site.
+        val text = SourcePolicy.pageTextIfAllowed(c, item.link) ?: item.summary
         if (text.length < 150) return
 
         if (!run.useBrain) {
