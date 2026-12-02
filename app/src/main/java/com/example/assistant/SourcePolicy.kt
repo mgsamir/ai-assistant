@@ -9,9 +9,9 @@ import java.net.URL
 /**
  * Decides which public pages the assistant is allowed to read by itself, and remembers every
  * decision. Reading a domain requires BOTH of these:
- *  1. it is on SEED_ALLOWLIST (the owner's permanent trusted list) or was approved by him once
- *     after showing up as "pending" -- a domain neither trusted nor yet approved is never auto-read,
- *     and one he denied is never re-asked about;
+ *  1. it is in the owner's permanent trusted_sources.json (assets/trusted_sources.json, 14 topic
+ *     categories) or was approved by him once after showing up as "pending" -- a domain neither
+ *     trusted nor yet approved is never auto-read, and one he denied is never re-asked about;
  *  2. its own robots.txt allows the path, and it isn't blocking automated reading (captcha, login
  *     wall, 403, 429) -- this applies EXACTLY the same to a trusted-list domain as to any other,
  *     being on the list never skips it.
@@ -19,65 +19,52 @@ import java.net.URL
  * skipped domain here -- it is quietly left pending (see pendingDomains/approveDomain/denyDomain),
  * logged, and left alone until he chooses to look.
  *
- * Internal functions take a plain `dir: File` (and, for robots.txt, an injected fetcher) so this
- * whole file is unit-testable on the JVM with a temp directory and a fake network -- no Android
- * Context and no real HTTP calls needed. The public Context-based functions are thin wrappers.
+ * Internal functions take a plain `dir: File` (and, for robots.txt, an injected fetcher; for the
+ * trusted list, an explicit `trusted: Set<String>`) so this whole file is unit-testable on the JVM
+ * with a temp directory and a fake network -- no Android Context, no real HTTP calls, and no Android
+ * assets needed. The public Context-based functions are thin wrappers that load trusted_sources.json
+ * from assets (cached in memory after the first read).
  */
 object SourcePolicy {
-    /**
-     * The owner's permanent list of trusted domains, across every topic discussed so far (AI/models,
-     * Android/mobile, programming, Linux, cybersecurity defense, networking, crypto, investment
-     * education, market/tech news, science, hardware, health, India government/security). They get
-     * EXACTLY the same robots.txt and block check as any other domain below -- being on this list
-     * never skips that check.
-     *
-     * A domain NOT on this list is not auto-trusted: it goes into a pending queue for the owner to
-     * approve once (see registerPendingDir/approveDomainDir), it is never silently read, and the
-     * owner is never shown or asked about it until he actually looks at the pending list himself.
-     */
-    val SEED_ALLOWLIST: Set<String> = setOf(
-        // AI and models
-        "ai.google.dev", "huggingface.co", "qwenlm.github.io", "ai.meta.com", "docs.mistral.ai",
-        "openai.com", "platform.openai.com", "anthropic.com", "docs.anthropic.com", "console.groq.com",
-        "openrouter.ai", "ollama.com", "github.com", "github.blog", "developers.google.com", "fast.ai", "coursera.org",
-        // Android and mobile development
-        "developer.android.com", "android-developers.googleblog.com", "source.android.com",
-        "flutter.dev", "reactnative.dev", "developer.apple.com",
-        // Programming and coding
-        "freecodecamp.org", "python.org", "docs.python.org", "khanacademy.org", "theodinproject.com",
-        "exercism.org", "kotlinlang.org", "play.kotlinlang.org", "docs.oracle.com", "developer.mozilla.org",
-        "typescriptlang.org", "doc.rust-lang.org", "go.dev", "git-scm.com", "docs.github.com",
-        "postgresql.org", "sqlite.org", "stackoverflow.com",
-        // Linux and open source
-        "man7.org", "kernel.org", "linuxjourney.com", "ubuntu.com", "debian.org", "wiki.archlinux.org",
-        "training.linuxfoundation.org", "gnu.org", "access.redhat.com",
-        // Cybersecurity (defense and understanding)
-        "attack.mitre.org", "nvd.nist.gov", "cve.mitre.org", "nist.gov", "csrc.nist.gov", "owasp.org",
-        "cisa.gov", "cert-in.org.in", "msrc.microsoft.com", "projectzero.google", "sans.org",
-        "cybrary.it", "netacad.com", "tryhackme.com", "hackthebox.com",
-        "bleepingcomputer.com", "thehackernews.com", "feedburner.com", "hnrss.org", "lwn.net",
-        // Networking
-        "cloudflare.com", "rfc-editor.org",
-        // Crypto and blockchain (basics/official only)
-        "bitcoin.org", "ethereum.org", "coinbase.com", "sec.gov", "rbi.org.in",
-        // Investment and markets (education only -- see the assistant's own rule against stock-pick/guaranteed-return advice)
-        "investor.sebi.gov.in", "investor.gov", "nseindia.com", "amfiindia.com", "investopedia.com",
-        "bogleheads.org", "bseindia.com",
-        // Market and economy news (headlines)
-        "reuters.com", "bloomberg.com", "ft.com", "economictimes.indiatimes.com", "livemint.com", "moneycontrol.com",
-        // Tech news
-        "arstechnica.com", "theverge.com", "techcrunch.com", "news.ycombinator.com", "bbc.com",
-        // Science and research
-        "arxiv.org", "wikipedia.org", "ocw.mit.edu",
-        // Hardware and devices
-        "raspberrypi.com", "docs.arduino.cc", "learn.adafruit.com",
-        // Health (general info)
-        "who.int", "cdc.gov", "nhs.uk",
-        // India government (tech and security)
-        "meity.gov.in",
-        // Discovery/meta (search and video lookup, not content itself)
-        "youtube.com"
-    )
+    private const val TRUSTED_SOURCES_ASSET = "trusted_sources.json"
+
+    /** Pure discovery/utility domains (video search/lookup), always trusted regardless of the asset
+     *  file -- these are never "a source" the assistant cites, just how it finds other links. */
+    private val DISCOVERY_DOMAINS: Set<String> = setOf("youtube.com")
+
+    @Volatile private var trustedCache: Map<String, String>? = null
+
+    /** Parses trusted_sources.json's shape -- {"Category name": ["domain1", "domain2", ...], ...} --
+     *  into domain (lowercase) -> category. Malformed/missing input yields an empty map, never a crash. */
+    internal fun parseTrustedSources(json: String): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        try {
+            val root = JSONObject(json)
+            val cats = root.keys()
+            while (cats.hasNext()) {
+                val category = cats.next()
+                val arr = root.optJSONArray(category) ?: continue
+                for (i in 0 until arr.length()) out[arr.getString(i).trim().lowercase()] = category
+            }
+        } catch (_: Exception) { }
+        return out
+    }
+
+    /** Loads (and caches in memory) the owner's trusted_sources.json asset: domain -> category. */
+    fun loadTrustedSources(c: Context): Map<String, String> {
+        trustedCache?.let { return it }
+        synchronized(lock) {
+            trustedCache?.let { return it }
+            val json = try { c.assets.open(TRUSTED_SOURCES_ASSET).bufferedReader().use { it.readText() } } catch (_: Exception) { "{}" }
+            val m = parseTrustedSources(json)
+            trustedCache = m
+            return m
+        }
+    }
+
+    /** The full set of domains treated as permanently trusted right now: the asset file's domains,
+     *  plus the fixed discovery domains above. A domain in this set is NEVER sent to pending/denied. */
+    fun trustedDomains(c: Context): Set<String> = loadTrustedSources(c).keys + DISCOVERY_DOMAINS
 
     data class Decision(val allowed: Boolean, val reason: String)
 
@@ -94,9 +81,10 @@ object SourcePolicy {
     fun host(url: String): String? = try { URL(url).host?.removePrefix("www.")?.lowercase() } catch (_: Exception) { null }
     private fun urlPath(url: String): String = try { URL(url).path.ifEmpty { "/" } } catch (_: Exception) { "/" }
 
-    fun isSeedTrusted(url: String): Boolean {
+    /** True if this URL's host is in (or a subdomain of) the given trusted-domain set. */
+    fun isSeedTrusted(url: String, trusted: Set<String>): Boolean {
         val h = host(url) ?: return false
-        return SEED_ALLOWLIST.any { h == it || h.endsWith(".$it") }
+        return trusted.any { h == it || h.endsWith(".$it") }
     }
 
     // ---------- robots.txt: parse + 24h cache ----------
@@ -183,7 +171,7 @@ object SourcePolicy {
         writeManualCheck(f, s)
     }
 
-    // ---------- domains outside SEED_ALLOWLIST: owner approves each one, once ----------
+    // ---------- domains outside the trusted list: owner approves each one, once ----------
     data class PendingDomainEntry(val domain: String, val url: String, val at: Long)
 
     private fun readDomains(f: File): MutableMap<String, JSONObject> {
@@ -283,7 +271,7 @@ object SourcePolicy {
      *  3. robots.txt (cached 24h), for any domain that passed step 2
      * Every decision is logged either way.
      */
-    internal fun checkDir(dir: File, url: String, fetchRobots: (String) -> String?): Decision {
+    internal fun checkDir(dir: File, url: String, trusted: Set<String>, fetchRobots: (String) -> String?): Decision {
         if (isManualCheckDir(dir, url)) {
             val d = Decision(false, "previously blocked (captcha/login/403/429); not retried")
             logDir(dir, url, false, d.reason)
@@ -295,8 +283,9 @@ object SourcePolicy {
             logDir(dir, url, false, d.reason)
             return d
         }
+        val isTrusted = isSeedTrusted(url, trusted)
         val status = domainStatusDir(dir, h)
-        if (!isSeedTrusted(url) && status != "approved") {
+        if (!isTrusted && status != "approved") {
             val d = when (status) {
                 "denied" -> Decision(false, "domain was denied by the owner; not read")
                 else -> {
@@ -314,7 +303,7 @@ object SourcePolicy {
             logDir(dir, url, false, d.reason)
             return d
         }
-        val d = Decision(true, if (isSeedTrusted(url)) "trusted-list domain; robots.txt allows this path" else "owner-approved domain; robots.txt allows this path")
+        val d = Decision(true, if (isTrusted) "trusted-list domain; robots.txt allows this path" else "owner-approved domain; robots.txt allows this path")
         logDir(dir, url, true, d.reason)
         return d
     }
@@ -328,7 +317,7 @@ object SourcePolicy {
     }
 
     // ---------- Context-based public API ----------
-    fun check(c: Context, url: String): Decision = checkDir(c.filesDir, url) { WebReader.get(it, 200_000) }
+    fun check(c: Context, url: String): Decision = checkDir(c.filesDir, url, trustedDomains(c)) { WebReader.get(it, 200_000) }
     fun reportFetchResult(c: Context, url: String, status: Int, body: String?) = reportFetchResultDir(c.filesDir, url, status, body)
     fun waitForSlot(url: String) { host(url)?.let { waitForSlotHost(it) } }
 

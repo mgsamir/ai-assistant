@@ -115,10 +115,11 @@ object SourceLinkHealer {
         val shouldTryHeal = noteResultDir(c.filesDir, source.name, status)
         if (!shouldTryHeal) return
         val currentUrl = resolvedUrl(c, source)
+        val trusted = SourcePolicy.trustedDomains(c)
         val candidates = (Curiosity.searchWeb("${source.name} official RSS feed", 5) + Curiosity.searchWeb("${source.name} official site", 3))
             .distinctBy { it.link }
         for (r in candidates) {
-            if (!SourcePolicy.isSeedTrusted(r.link)) continue // never adopt a URL outside the trusted list
+            if (!SourcePolicy.isSeedTrusted(r.link, trusted)) continue // never adopt a URL outside the trusted list
             val fetch = SourcePolicy.feedIfAllowedDetailed(c, r.link, 3)
             if (fetch.status in 200..299 && fetch.items.isNotEmpty()) {
                 setOverrideDir(c.filesDir, source.name, r.link)

@@ -32,7 +32,6 @@ object KnowledgeLibrary {
     /** One "book": a topic, with its learned entries as chapters, newest book first. */
     data class Book(val topic: String, val chapters: List<Entry>)
 
-    private const val MAX_SEEN = 20000
     private const val CONDENSED_MARK = " …[condensed]"
     /** Nothing is ever deleted; older chapters are just made smaller over time, in favor of the archive. */
     private const val DAY_MS = 86_400_000L
@@ -90,13 +89,14 @@ object KnowledgeLibrary {
     internal fun seenDir(dir: File, url: String): Boolean =
         seenFile(dir).takeIf { it.exists() }?.useLines { lines -> lines.any { it == url } } ?: false
 
+    /**
+     * This is only a de-duplication list of URLs already processed, not a store of learned content
+     * -- but even so, nothing is ever trimmed from it: every URL the assistant has seen stays
+     * remembered, so a link is never accidentally re-studied as if it were new, and no chapter is
+     * ever affected by this file's size.
+     */
     internal fun markSeenDir(dir: File, url: String) {
-        val f = seenFile(dir)
-        f.appendText(url.replace("\n", " ") + "\n")
-        if (f.length() > 3_000_000) {
-            val keep = f.readLines().takeLast(MAX_SEEN)
-            f.writeText(keep.joinToString("\n", postfix = "\n"))
-        }
+        seenFile(dir).appendText(url.replace("\n", " ") + "\n")
     }
 
     internal fun addDir(dir: File, e: Entry) {
@@ -174,6 +174,12 @@ object KnowledgeLibrary {
     fun compressAged(c: Context) = synchronized(lock) { compressAgedDir(c.filesDir) }
     fun books(c: Context, query: String = ""): List<Book> = synchronized(lock) { booksDir(c.filesDir, query) }
     fun count(c: Context): Int = synchronized(lock) { readAllDir(c.filesDir).size }
+    /**
+     * The last N chapters, newest first -- for a "recently learned" display widget only. This never
+     * deletes, drops or alters anything in storage: it reads the full library and returns a SLICE of
+     * it to show on screen; every chapter still exists in knowledge_library.json (or, once condensed,
+     * in full in archive_notes.json too) regardless of what n is passed here.
+     */
     fun recent(c: Context, n: Int): List<Entry> = synchronized(lock) { readAllDir(c.filesDir).takeLast(n).reversed() }
 
     /** The chapter's full original text from the archive, if it was ever condensed; null otherwise. */
