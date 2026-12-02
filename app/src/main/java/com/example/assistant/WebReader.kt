@@ -16,7 +16,17 @@ object WebReader {
     private const val MAX_BYTES = 1_500_000
 
     fun get(url: String, maxBytes: Int = MAX_BYTES): String? {
-        if (!url.startsWith("https://")) return null
+        val (code, body) = getWithStatus(url, maxBytes)
+        return if (code in 200..299) body else null
+    }
+
+    /**
+     * Like get(), but also returns the HTTP status code (and the body even on a non-2xx response,
+     * when the server sent one) so a caller such as SourcePolicy can tell a real block (403, 429,
+     * a captcha/login page) apart from a plain network failure.
+     */
+    fun getWithStatus(url: String, maxBytes: Int = MAX_BYTES): Pair<Int, String?> {
+        if (!url.startsWith("https://")) return -1 to null
         return try {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 10000
@@ -24,18 +34,25 @@ object WebReader {
             c.instanceFollowRedirects = true
             c.setRequestProperty("User-Agent", UA)
             c.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
-            if (c.responseCode !in 200..299) return null
-            c.inputStream.use { s ->
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val body = stream?.use { s ->
                 val buf = ByteArray(16 * 1024); val out = java.io.ByteArrayOutputStream()
                 while (out.size() < maxBytes) { val n = s.read(buf); if (n < 0) break; out.write(buf, 0, n) }
                 out.toString("UTF-8")
             }
-        } catch (_: Exception) { null }
+            code to body
+        } catch (_: Exception) { -1 to null }
     }
 
     /** Parses RSS 2.0 and Atom feeds into simple items. */
     fun feed(url: String, limit: Int = 15): List<Item> {
         val xml = get(url) ?: return emptyList()
+        return itemsFromFeedXml(xml, limit)
+    }
+
+    /** The XML-parsing half of feed(), reusable by callers (e.g. SourcePolicy) that fetch the body themselves. */
+    fun itemsFromFeedXml(xml: String, limit: Int = 15): List<Item> {
         val items = mutableListOf<Item>()
         try {
             val p = Xml.newPullParser()
@@ -71,6 +88,11 @@ object WebReader {
     /** Clean readable text from a web page (scripts, styles, menus and tags removed). */
     fun pageText(url: String, maxChars: Int = 8000): String? {
         val html = get(url) ?: return null
+        return textFromHtml(html, maxChars)
+    }
+
+    /** The extraction half of pageText(), reusable by callers (e.g. SourcePolicy) that fetch the body themselves. */
+    fun textFromHtml(html: String, maxChars: Int = 8000): String? {
         val body = Regex("(?is)<article[^>]*>(.*?)</article>").find(html)?.groupValues?.get(1)
             ?: Regex("(?is)<main[^>]*>(.*?)</main>").find(html)?.groupValues?.get(1)
             ?: html
