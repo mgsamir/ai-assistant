@@ -2112,6 +2112,7 @@ class MainActivity : Activity() {
         val entries = ThreatIntel.all(this).sortedBy { it.topic }
         entries.forEach { e ->
             content.addView(label(e.topic + (if (e.mitreId.isNotBlank()) "  (${e.mitreId})" else "") + (if (e.owasp.isNotBlank()) "  [${e.owasp}]" else ""), 15.5f, bold = true).apply { setPadding(0, dp(16), 0, dp(2)) })
+            if (e.howItWorks.isNotBlank()) content.addView(label(e.howItWorks, 13f, "#C9C9CE"))
             if (e.iocs.isNotEmpty()) content.addView(label("IOCs: " + e.iocs.joinToString(" | "), 12.5f, "#8E8E96"))
             if (e.mitigation.isNotEmpty()) content.addView(label("Mitigation: " + e.mitigation.first() + if (e.mitigation.size > 1) " (+${e.mitigation.size - 1} more)" else "", 13f, "#C9C9CE"))
             e.sources.forEach { src ->
