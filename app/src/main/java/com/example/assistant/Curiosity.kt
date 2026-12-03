@@ -52,6 +52,29 @@ object Curiosity {
 
     fun allowed(topic: String) = topic.length in 3..80 && !FORBIDDEN.containsMatchIn(topic)
 
+    /** Words (padded with spaces, lowercase) that mark a sentence about the owner, not a study topic. */
+    private val PERSONAL_WORDS = listOf(" person speaking ", " the user ", " the owner ", " this person ",
+        " the speaker ", " abhi left ", " mera ", " meri ", " mujhe ", " my ", " me ", " i ", " you ")
+
+    /**
+     * Turns raw text from the brain (or a question from the owner) into one short study topic, or
+     * returns null when it is not a usable topic: a question, a numbered list, a sentence about the
+     * owner, or something too long. This is what stops junk like "1. Birthdate of the person
+     * speaking\n2. Current Christmas date..." from ever becoming an interest.
+     */
+    fun cleanTopic(raw: String): String? {
+        if (raw.contains('?')) return null
+        // The brain sometimes writes a literal backslash-n instead of a real newline; keep only the first item.
+        var t = raw.replace("\\n", "\n").lines().firstOrNull()?.trim() ?: return null
+        t = t.replace(Regex("^(\\d+\\.|\\d+\\)|-|\\*|•)\\s*"), "")   // leading "1." / "1)" / bullet
+        t = t.replace(Regex("\\s(\\d+\\.|\\d+\\))\\s.*$"), "")            // "topic 2. more" -> "topic"
+        t = t.trim().trimEnd('.', ':', ',', ';').replace(Regex("\\s+"), " ").trim()
+        if (t.isEmpty() || t.split(' ').size > 8) return null
+        val padded = " ${t.lowercase()} "
+        if (PERSONAL_WORDS.any { padded.contains(it) }) return null
+        return t.takeIf { allowed(it) }
+    }
+
     private fun prefs(c: Context) = c.getSharedPreferences("p", Context.MODE_PRIVATE)
 
     fun interests(c: Context): List<Interest> = synchronized(lock) {
@@ -59,7 +82,9 @@ object Curiosity {
         if (raw == null) return@synchronized SEEDS.map { Interest(it, 1.0, 0, 0L) }
         try {
             val a = JSONArray(raw)
+            // Saved junk from earlier versions is cleaned (or dropped) here, so it disappears from the screen too.
             (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Interest(it.optString("t"), it.optDouble("s", 1.0), it.optInt("n"), it.optLong("l")) } }
+                .mapNotNull { i -> cleanTopic(i.topic)?.let { i.copy(topic = it) } }
         } catch (_: Exception) { SEEDS.map { Interest(it, 1.0, 0, 0L) } }
     }
 
@@ -73,7 +98,8 @@ object Curiosity {
 
     /** Strengthens an interest (or adds a new one). */
     fun grow(c: Context, topic: String, by: Double = 1.0) = synchronized(lock) {
-        val t = framed(topic.trim().trimEnd('.').replace(Regex("\\s+"), " ")).take(80)
+        val cleaned = cleanTopic(topic) ?: return@synchronized
+        val t = framed(cleaned).take(80)
         if (!allowed(t) || t.lowercase().startsWith("none")) return@synchronized
         val list = interests(c).toMutableList()
         val i = list.indexOfFirst { it.topic.equals(t, true) }
