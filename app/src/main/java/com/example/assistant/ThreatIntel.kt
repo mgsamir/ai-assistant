@@ -82,15 +82,23 @@ object ThreatIntel {
         if (EXPLOIT_MARKERS.containsMatchIn(m.value)) "[executable code removed: this library never stores exploit code or weaponized scripts]" else m.value
     }
 
-    /** Two or more numbered/"Step N" lines in a row reads as an operational procedure, not a concept explanation. */
-    private val STEP_LIST_MARKER = Regex("(?im)^\\s*(step\\s*\\d+\\s*[:.\\)]|\\(?\\d+[.\\):])\\s+\\S")
+    // Two or more numbered/"Step N" lines in a row reads as an operational procedure, not a concept
+    // explanation. NOTE: these intentionally avoid putting an escaped '.', ')' or ':' inside a
+    // character class like "[.\)]" -- that compiled fine with the JVM's regex engine (so a JVM unit
+    // test wouldn't have caught it) but crashed app startup on a real phone with
+    // PatternSyntaxException ("Incorrect Unicode property"), because Android's ICU-based regex
+    // engine parses that construct differently. Every alternative here is spelled out as its own
+    // escaped literal instead, the same style already used safely by EXPLOIT_MARKERS above.
+    private val NUMBERED_STEP_LINE = Regex("(?m)^\\s*\\(?\\d+(?:\\.|\\)|:)\\s+\\S")
+    private val WORD_STEP_LINE = Regex("(?im)^\\s*step\\s*\\d+\\s*(?:\\.|\\)|:)\\s+\\S")
 
     /**
      * [[Entry.howItWorks]] must stay a conceptual explanation (what the attack is, how it works,
      * what signs it leaves), never a numbered sequence of actions someone could follow to carry it
      * out. True means the text reads like such a step-by-step procedure and must be rejected.
      */
-    fun looksLikeStepByStep(text: String): Boolean = STEP_LIST_MARKER.findAll(text).count() >= 2
+    fun looksLikeStepByStep(text: String): Boolean =
+        NUMBERED_STEP_LINE.findAll(text).count() + WORD_STEP_LINE.findAll(text).count() >= 2
 
     // ---------- storage ----------
     private fun readAll(c: Context): MutableList<Entry> {
