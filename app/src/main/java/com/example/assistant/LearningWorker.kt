@@ -290,6 +290,12 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             // wall shows up (see SourcePolicy.looksBlocked); no login is ever used to read them.
             text = SourcePolicy.pageTextIfAllowed(c, item.link) ?: item.summary
         }
+        // Prompt-injection guard: instruction-like lines are removed, and a page that is clearly trying
+        // to give the assistant orders is blocked outright. Nothing below ever sees blocked text.
+        val guard = PromptGuard.scan(text)
+        if (guard.hits.isNotEmpty()) PromptGuard.logDetection(c, item.link, guard)
+        if (guard.blocked || PromptGuard.scan(item.title).blocked) return
+        text = guard.cleaned
         if (text.length < 150) return
 
         if (!run.useBrain) {
@@ -321,6 +327,11 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             if (technique.isNullOrBlank() || how.isNullOrBlank() || defend.isNullOrBlank()) return
             summary = "Technique: $technique\nHow it works: $how\nDefend or detect: $defend"
         }
+        // The brain's own output is checked too: if it echoed an injected instruction into the summary, drop it.
+        val summaryGuard = PromptGuard.scan(summary)
+        if (summaryGuard.hits.isNotEmpty()) PromptGuard.logDetection(c, item.link, summaryGuard)
+        if (summaryGuard.blocked) return
+        summary = summaryGuard.cleaned
         if (!useful || summary.length < 40) return
         KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, srcName, topic, summary, System.currentTimeMillis(), kind))
         run.learned++
@@ -330,7 +341,8 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         Curiosity.grow(c, field(answer, "CURIOUS"), 1.0)
 
         val idea = field(answer, "UPGRADE")
-        if (run.proposed < MAX_UPGRADES_PER_RUN && idea.length > 20 && !idea.lowercase().startsWith("none")) {
+        if (run.proposed < MAX_UPGRADES_PER_RUN && idea.length > 20 && !idea.lowercase().startsWith("none")
+            && !PromptGuard.scan(idea).blocked) {
             // Teamwork merge: what was learned (internet) + where it fits (own repo) = one request.
             val u = run.upgrades.propose(
                 title = "New idea: " + idea.trimEnd('.').take(100),
