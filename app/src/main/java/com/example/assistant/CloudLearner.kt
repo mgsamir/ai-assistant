@@ -34,7 +34,8 @@ object CloudLearner {
         val p = prefs(c)
         val out = ArrayList<Target>()
         if (Keys.get(p).isNotBlank()) {
-            for (id in listOf("gemini-2.5-flash", "gemini-3.5-flash-lite"))
+            // Open Gemma first: its free daily limit is far higher than Gemini Flash, so it carries most of the work.
+            for (id in listOf("gemma-3-27b-it", "gemini-3.5-flash-lite", "gemini-2.5-flash"))
                 if (!Usage.paidOnly(Models.M("gemini", id, "chat"))) out.add(Target("gemini", id))
         }
         if (ApiKeys.get(p, "k_groq").isNotBlank()) {
