@@ -867,6 +867,17 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
         return if (clean.isNotBlank()) parseReply(clean) else Reply("This action isn't available in this mode.", "This action isn't available in this mode.")
     }
 
+    /** Facts about what this app can and cannot do, so questions about the assistant get a correct answer. */
+    private val SELF_ABOUT = "ABOUT YOU (this app, facts only): You are the user's personal Android assistant. " +
+        "You can answer questions, search the web, read the user's approved sources, keep notes in the Knowledge Library, " +
+        "open apps and handle phone tasks (messages, calls, alarms) with permission, and make images. " +
+        "You learn by yourself from public sources using the user's API models (Gemini, Gemma, Groq, OpenRouter free models). " +
+        "You can NOT decompile or rebuild an APK inside this chat, and you cannot log in to private accounts or sites. " +
+        "APK work happens in the GitHub repo through its workflows: the user puts an APK at tools/apk-tools/input.apk and runs the " +
+        "'APK Tools' workflow manually from the GitHub Actions tab. 'decompile_only' gives the Manifest and Smali files; " +
+        "'remove_ads_and_rebuild' also removes AdMob and builds a signed APK. " +
+        "When asked what you can or cannot do, answer from this list in the user's language and do not search the web for it."
+
     private fun systemText(): String {
         val mem = if (personal) loadMem() else emptyList()
         val now = java.text.SimpleDateFormat("EEEE, d MMMM yyyy, h:mm a", Locale.ENGLISH).format(java.util.Date())
@@ -879,6 +890,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             "English" -> base += "\n\nAlways reply in English, whatever language the user speaks."
             "Hindi" -> base += "\n\nAlways reply in Hindi (Devanagari script), whatever language the user speaks."
         }
+        base += "\n\n" + SELF_ABOUT
         if (learn) base += "\n\nGUIDED LEARNING MODE is ON. Act like a patient teacher: teach step by step in small easy steps, use simple examples from daily life in India, give only one step at a time (3 to 5 sentences), then ask the user one short question to check understanding or ask if he wants the next step. Do not dump the whole answer at once. This overrides the rule to give complete long answers."
         if (historySummary.isNotBlank()) base += "\n\nCondensed summary of earlier parts of this same conversation (older than what's shown below, kept so context isn't lost in a long chat):$historySummary"
         val learnedNotes = try { KnowledgeLibrary.relevant(app, lastQuery) } catch (e: Exception) { "" }
@@ -1287,7 +1299,9 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 val infoQ = Regex("(?i)\\b(kya|kaun|kab|kahan|kitna|kitne|kaise|kyon|kyu|kis|kisne|batao|bataiye|what|who|when|where|how|why|which|price|meaning|definition|mtlb|matlab)\\b|\\?\\s*$|[\u0915\u0916\u0917\u0918\u0919]\u094D?\u093F|\u0915\u094D\u092F\u093E|\u0915\u094C\u0928|\u0915\u092C|\u0915\u0939\u093E\u0901|\u0915\u093F\u0924\u0928\u093E|\u0915\u0948\u0938\u0947|\u0915\u094D\u092F\u094B\u0902").containsMatchIn(q)
                 val makeQ = Regex("(?i)\\b(likho|likh|kahani|poem|poetry|banao|bana|translate|anuvad|code|lyrics|gana|shayari|email likh|letter)\\b").containsMatchIn(q) || codeQ
                 val newsQ = Regex("(?i)\\bnews\\b|headlines?\\b|\u0916\u092c\u0930|\u0938\u092e\u093E\u091A\u093E\u0930").containsMatchIn(q)
-                val webQ = !newsQ && (Providers.isLive(q) || (infoQ && !makeQ))
+                // "tum kya kar sakte ho" jaise sawaal assistant ke baare mein hain: web par nahi jaayenge
+                val selfQ = Regex("(?i)(\\b(tum|tu|aap|you)\\b.{0,12}\\b(kya|kaun|kaisa|kaise)\\b.{0,12}\\b(kar|kaam|ho|hai|help)\\b|\\bkya\\s+(kya\\s+)?kar\\s*sakt|\\bwhat\\s+can\\s+you|\\bwho\\s+are\\s+you|\\bkaun\\s+ho\\b|\\bapne\\s+baare)").containsMatchIn(q)
+                val webQ = !selfQ && !newsQ && (Providers.isLive(q) || (infoQ && !makeQ))
                 if (att == null && Extra.brave.isNotEmpty() && !phoneWork && webQ) {
                     val rLive = webAnswer(key, q)
                     postG(g) { deliver(rLive, q, true) }
