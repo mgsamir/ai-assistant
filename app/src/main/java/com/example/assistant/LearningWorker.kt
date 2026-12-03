@@ -266,17 +266,30 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         val c = run.c
         KnowledgeLibrary.markSeen(c, item.link)
         val isVideo = item.link.contains("youtube.com/watch")
+        var text: String
         if (isVideo) {
-            // No transcript is read: only the video's own title and link are kept.
-            KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, srcName, srcTopic,
-                "YouTube video (title and link only; no transcript is read).", System.currentTimeMillis(), "video"))
-            run.learned++
-            Curiosity.channelOf(item.link)?.let { (id, name) -> Curiosity.creditChannel(c, id, name) }
-            return
+            // Still never reads the transcript/captions, never processes audio, never looks at a
+            // video frame -- only the video's own public title+description text, same as what any
+            // signed-out visitor sees on the watch page.
+            val info = Curiosity.videoInfo(item.link)
+            info?.let { Curiosity.creditChannel(c, it.channelId ?: return@let, it.channelName) }
+            text = info?.description.orEmpty()
+            if (text.length < 150) {
+                // No usable description: keep a minimal title+link-only entry, same as before.
+                KnowledgeLibrary.add(c, KnowledgeLibrary.Entry(item.link, item.title, srcName, srcTopic,
+                    "YouTube video (title and link only; no transcript, audio or video frames are read).",
+                    System.currentTimeMillis(), "video"))
+                run.learned++
+                return
+            }
+        } else {
+            // SourcePolicy decides if this page may be read at all (robots.txt, not previously
+            // blocked); the owner is never asked and never shown anything about a skipped site. This
+            // also covers Instagram/Facebook/Twitter(X) posts the same way as any other web page --
+            // same trust list, same robots.txt check, same permanent skip the moment a login/block
+            // wall shows up (see SourcePolicy.looksBlocked); no login is ever used to read them.
+            text = SourcePolicy.pageTextIfAllowed(c, item.link) ?: item.summary
         }
-        // SourcePolicy decides if this page may be read at all (robots.txt, not previously
-        // blocked); the owner is never asked and never shown anything about a skipped site.
-        val text = SourcePolicy.pageTextIfAllowed(c, item.link) ?: item.summary
         if (text.length < 150) return
 
         if (!run.useBrain) {

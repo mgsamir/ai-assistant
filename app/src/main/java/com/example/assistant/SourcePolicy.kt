@@ -240,7 +240,9 @@ object SourcePolicy {
         if (body == null) return false
         val b = body.take(4000).lowercase()
         return listOf("captcha", "are you a human", "verify you are human", "access denied",
-            "please enable javascript and cookies", "sign in to continue", "unusual traffic").any { b.contains(it) }
+            "please enable javascript and cookies", "sign in to continue", "unusual traffic",
+            "log in to continue", "you must log in", "you need to enable javascript to run this app",
+            "log in to see photos", "login to see").any { b.contains(it) }
     }
 
     // ---------- at least 2 seconds between two requests to the same domain ----------

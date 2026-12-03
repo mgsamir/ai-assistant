@@ -13,6 +13,9 @@ import java.net.URLEncoder
  *    that becomes (or strengthens) an interest.
  *  - Questions the owner asks also feed its curiosity, so it learns more about what matters to him.
  *  - Each night it picks interests by itself and searches the open web and YouTube for them -- no API key.
+ *    Instagram/Facebook/Twitter(X) public posts can surface here too now that SourcePolicy trusts those
+ *    domains; same rules apply to them as to every other source (robots.txt, no login, permanently
+ *    skipped the moment a login/block wall is detected -- see SourcePolicy.looksBlocked).
  *  - YouTube channels that keep teaching it useful things are "followed" automatically.
  *
  * Attacks are studied too (how they work, how to detect and defend); a goal of targeting a specific person is never kept.
@@ -159,11 +162,33 @@ object Curiosity {
             .distinctBy { it.link }.take(limit).toList()
     }
 
-    /** The channel a YouTube video belongs to (id + name), read from its public watch page. */
-    fun channelOf(videoUrl: String): Pair<String, String>? {
-        val html = WebReader.get(videoUrl, 800_000) ?: return null
-        val id = Regex("\"channelId\":\"(UC[\\w-]{22})\"").find(html)?.groupValues?.get(1) ?: return null
+    /** Channel id/name plus the video's own public description -- never its captions/transcript or audio/frames. */
+    data class VideoInfo(val channelId: String?, val channelName: String, val description: String)
+
+    /**
+     * Pure parser (no network) over a YouTube watch page's HTML: used by [[videoInfo]] and directly
+     * unit-tested. Only reads fields the page already publishes about itself (channel, description) --
+     * this is still just "the video's own words about itself", never the spoken/visual content of the
+     * video, so it stays well short of real audio or vision understanding.
+     */
+    internal fun parseVideoInfo(html: String): VideoInfo {
+        val id = Regex("\"channelId\":\"(UC[\\w-]{22})\"").find(html)?.groupValues?.get(1)
         val name = Regex("\"ownerChannelName\":\"(.*?)\"").find(html)?.groupValues?.get(1) ?: "YouTube channel"
-        return id to name
+        val rawDescription = Regex("\"shortDescription\":\"((?:\\\\.|[^\"\\\\])*)\"").find(html)?.groupValues?.get(1) ?: ""
+        return VideoInfo(id, name, unescapeYoutubeJsonString(rawDescription))
+    }
+
+    /** Undoes the JSON string-escaping YouTube's embedded data uses, so the text reads naturally. */
+    internal fun unescapeYoutubeJsonString(s: String): String = s
+        .replace("\\n", "\n").replace("\\\"", "\"").replace("\\u0026", "&").replace("\\/", "/")
+
+    /**
+     * The channel a YouTube video belongs to, plus its own description text (title/description only --
+     * no transcript is read, no audio is processed, no video frame is ever looked at). One fetch of
+     * the video's public watch page; no login, same as a visitor who isn't signed in would see.
+     */
+    fun videoInfo(videoUrl: String): VideoInfo? {
+        val html = WebReader.get(videoUrl, 800_000) ?: return null
+        return parseVideoInfo(html)
     }
 }

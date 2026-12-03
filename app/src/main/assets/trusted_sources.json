@@ -51,5 +51,8 @@
   ],
   "Government India": [
     "cert-in.org.in", "meity.gov.in"
+  ],
+  "Social media (public posts only, no login)": [
+    "instagram.com", "facebook.com", "twitter.com", "x.com"
   ]
 }

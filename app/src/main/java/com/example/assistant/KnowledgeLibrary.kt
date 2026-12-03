@@ -25,7 +25,7 @@ object KnowledgeLibrary {
         val topic: String,
         val summary: String,
         val learnedAt: Long,
-        /** "procedure" (full steps), "technique" (attack/defense note), "video" (title+link only), "news", or "". */
+        /** "procedure" (full steps), "technique" (attack/defense note), "video" (no description was available: title+link only), "news", or "". */
         val kind: String = ""
     )
 
