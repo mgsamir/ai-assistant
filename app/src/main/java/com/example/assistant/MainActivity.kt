@@ -2196,6 +2196,14 @@ class MainActivity : Activity() {
             headerRow.addView(learningSwitch)
             content.addView(headerRow)
             content.addView(label("Learns by itself every day while the phone is charging and online. It decides what to learn, searches the web and YouTube by itself, and follows useful channels. Uses about 10-30 MB of data per day.", 13f, "#8E8E96"))
+            val apiRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(2)) }
+            apiRow.addView(label("Learn with API models", 15.5f, bold = true).apply { setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            apiRow.addView(android.widget.Switch(this).apply {
+                isChecked = CloudLearner.enabled(this@MainActivity)
+                setOnCheckedChangeListener { _, checked -> CloudLearner.setEnabled(this@MainActivity, checked) }
+            })
+            content.addView(apiRow)
+            content.addView(label(CloudLearner.summary(this) + " Learn now uses them any time, day or night, and does not heat the phone.", 13f, "#8E8E96"))
             content.addView(label("Today's report", 15.5f, "#FFFFFF", bold = true).apply { setPadding(0, dp(10), 0, dp(2)) })
             content.addView(label("Notes in library: ${KnowledgeLibrary.count(this)}", color = "#8E8E96"))
             content.addView(label(if (last == 0L) "Last run: not yet" else "Last run: " +
