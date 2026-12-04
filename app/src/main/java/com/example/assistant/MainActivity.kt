@@ -2151,7 +2151,8 @@ class MainActivity : Activity() {
         }
         rebuild()
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        // Top bar (88dp) ke neeche se shuru karo, taaki pehli lines bar ke peechhe chhup na jaayein
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
