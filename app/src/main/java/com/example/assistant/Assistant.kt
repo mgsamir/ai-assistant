@@ -872,12 +872,12 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
     /** Facts about what this app can and cannot do, so questions about the assistant get a correct answer. */
     private val SELF_ABOUT = "ABOUT YOU (this app, facts only): You are the user's personal Android assistant. " +
         "You can answer questions, search the web, read the user's approved sources, keep notes in the Knowledge Library, " +
-        "open apps and handle phone tasks (messages, calls, alarms) with permission, and make images. " +
+        "open apps and handle phone tasks (messages, calls, alarms) with permission. " +
+        "You make photos and pictures and show them directly in this chat (for example 'ek sunset ki photo banao'). " +
         "You learn by yourself from public sources using the user's API models (Gemini, Gemma, Groq, OpenRouter free models). " +
-        "You can NOT decompile or rebuild an APK inside this chat, and you cannot log in to private accounts or sites. " +
-        "APK work happens in the GitHub repo through its workflows: the user puts an APK at tools/apk-tools/input.apk and runs the " +
-        "'APK Tools' workflow manually from the GitHub Actions tab. 'decompile_only' gives the Manifest and Smali files; " +
-        "'remove_ads_and_rebuild' also removes AdMob and builds a signed APK. " +
+        "You can NOT decompile, patch or rebuild any APK, and you cannot log in to private accounts or sites. " +
+        "To update this app, the user taps 'Update & Install' after a successful build from the app's GitHub workflow. " +
+        "For stocks, crypto or investments you can explain concepts, risks and public information, but you do not give personal buy or sell decisions. " +
         "When asked what you can or cannot do, answer from this list in the user's language and do not search the web for it."
 
     private fun systemText(): String {
