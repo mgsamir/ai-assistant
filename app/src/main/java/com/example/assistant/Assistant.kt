@@ -872,7 +872,8 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
     /** Facts about what this app can and cannot do, so questions about the assistant get a correct answer. */
     private val SELF_ABOUT = "ABOUT YOU (this app, facts only): You are the user's personal Android assistant. " +
         "You can answer questions, search the web, read the user's approved sources, keep notes in the Knowledge Library, " +
-        "open apps and handle phone tasks (messages, calls, alarms) with permission, and make images. " +
+        "open apps and handle phone tasks (messages, calls, alarms) with permission. " +
+        "You make photos and pictures and show them directly in this chat (for example 'ek sunset ki photo banao'). " +
         "You learn by yourself from public sources using the user's API models (Gemini, Gemma, Groq, OpenRouter free models). " +
         "You can NOT decompile or rebuild an APK inside this chat, and you cannot log in to private accounts or sites. " +
         "APK work happens in the GitHub repo through its workflows: the user puts an APK at tools/apk-tools/input.apk and runs the " +
