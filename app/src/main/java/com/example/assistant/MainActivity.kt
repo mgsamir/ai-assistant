@@ -1381,14 +1381,8 @@ class MainActivity : Activity() {
             if (bm != null) { setAtt(bm, name); return }
         }
         val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: return
-        // Sirf wo types model ko bheje jaate hain jo sach mein padhe ja sakte hain. Binary files (APK, zip, exe wagera)
-        // ko "text/plain" bana kar bhejna galat tha, isliye unhe saaf mana kiya jaata hai.
         val ok = mime == "application/pdf" || mime.startsWith("audio/") || mime.startsWith("video/") || mime.startsWith("text/")
-        if (!ok) {
-            runOnUiThread { Toast.makeText(this, "This file type is not supported (PDF, text, audio, video, image only)", Toast.LENGTH_LONG).show() }
-            return
-        }
-        pendAtt = Pair(mime, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+        pendAtt = Pair(if (ok) mime else "text/plain", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
         pendName = name
         runOnUiThread {
             refreshHints()
