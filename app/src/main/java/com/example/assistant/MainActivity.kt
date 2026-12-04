@@ -1727,6 +1727,25 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
         r3.setOnClickListener { dlg.dismiss(); showChatHistory() }
         col.addView(r3)
+        // Chat memory: ek switch (on/off) aur current chat ki memory dekhne/saaf karne ka option
+        val memPrefs = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val rMem = LinearLayout(this)
+        rMem.gravity = Gravity.CENTER_VERTICAL
+        rMem.setPadding(0, dp(14), 0, dp(14))
+        rMem.addView(TextView(this).apply { text = "Use chat memory"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        rMem.addView(android.widget.Switch(this).apply {
+            isChecked = ChatMemory.enabled(memPrefs)
+            setOnCheckedChangeListener { _, on -> ChatMemory.setEnabled(memPrefs, on) }
+        })
+        col.addView(rMem)
+        val rMemView = LinearLayout(this)
+        rMemView.gravity = Gravity.CENTER_VERTICAL
+        rMemView.setPadding(0, dp(14), 0, dp(14))
+        rMemView.addView(TextView(this).apply { text = "View chat memory"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        rMemView.setOnClickListener { dlg.dismiss(); showChatMemoryDialog() }
+        col.addView(rMemView)
         // Smali ki entry menu se hata di (code showAppPicker() mein maujood hai, chahe to ek line mein wapas aa jaayegi)
         dlg.setContentView(col)
         dlg.window?.apply {
@@ -2101,6 +2120,29 @@ class MainActivity : Activity() {
         root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
+    }
+
+    // ---------- Chat memory: current chat ki notes dekhna / saaf karna ----------
+    private fun showChatMemoryDialog() {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val chatId = Chats.cur(p)
+        val notes = if (chatId.isEmpty()) "" else ChatMemory.get(p, chatId)
+        val builder = android.app.AlertDialog.Builder(this).setTitle("Chat memory")
+            .setMessage(
+                when {
+                    chatId.isEmpty() -> "This is a new chat, so it has no memory yet."
+                    notes.isBlank() -> "No notes saved in this chat yet."
+                    else -> notes
+                }
+            )
+            .setNegativeButton("Close", null)
+        if (chatId.isNotEmpty() && notes.isNotBlank()) {
+            builder.setPositiveButton("Clear this chat's memory") { _, _ ->
+                ChatMemory.delete(p, chatId)
+                Toast.makeText(this, "Memory cleared for this chat", Toast.LENGTH_SHORT).show()
+            }
+        }
+        builder.show()
     }
 
     // ---------- Test Scripts: apni .sh / .py scripts. Sirf native buttons se approve/run hoti hain, AI se nahi ----------
