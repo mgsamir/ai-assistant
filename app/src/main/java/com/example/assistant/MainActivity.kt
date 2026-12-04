@@ -4643,7 +4643,8 @@ class MainActivity : Activity() {
         orbScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             visibility = View.GONE
-            setPadding(dp(16), 0, dp(16), 0)
+            // Upar ke control (topRow) aur neeche ke control (bottomRow, status) ke neeche se hi messages dikhein
+            setPadding(dp(16), dp(96), dp(16), dp(220))
             clipToPadding = false
             addView(orbList, ViewGroup.LayoutParams(-1, -2))
         }
