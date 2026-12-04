@@ -1007,6 +1007,8 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             listOf("path", "content")))
         f.put(fn("system_check", "Check one read-only thing about THIS phone: battery, wifi/network status, free storage, or the list of installed apps. Use for monitoring questions like battery kitni hai, network theek hai kya, storage kitna bacha hai",
             JSONObject().put("kind", str("One of: battery, wifi, storage, apps")), listOf("kind")))
+        f.put(fn("shizuku_check", "Read-only check on THIS phone through Shizuku (only if the user has allowed Shizuku). Allowed kinds: battery (detailed), storage, meminfo, uptime, third_party_apps. Use when the user asks for deeper phone health info. It cannot change anything",
+            JSONObject().put("kind", str("One of: battery, storage, meminfo, uptime, third_party_apps")), listOf("kind")))
         f.put(fn("run_phone_command", "Run a single safe, read-only, allow-listed command on THIS phone only (for example ls, df, uptime, ss, cat on an allowed folder). Vision/SecurityManager checks it first: SAFE runs immediately, CONFIRM means a real on-screen Yes/No dialog is shown to the user on his phone -- tell him plainly that a confirmation prompt appeared and he needs to tap it himself, BLOCKED means it never runs no matter what he says",
             JSONObject().put("cmd", str("The exact command, e.g. \"df -h\" or \"ls /sdcard/Download\"")), listOf("cmd")))
         f.put(fn("confirm_phone_command", "Re-submit a command that run_phone_command said needs CONFIRM. This only actually runs it if the user has ALREADY tapped \"Yes\" on the on-screen confirmation dialog for that exact command -- him saying yes/confirm in chat is NOT enough by itself and does not approve anything; if he hasn't tapped the dialog yet, this still returns CONFIRM. Call it again after he tells you he tapped Yes",
@@ -1720,6 +1722,11 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                         else -> sysRunner.battery()
                     }
                     Reply(r.output, r.output)
+                }
+                "shizuku_check" -> {
+                    val c = ShizukuReader.Check.fromId(a.optString("kind", ""))
+                    if (c == null) Reply("Unknown Shizuku check. Allowed: ${ShizukuReader.ids().joinToString()}", "Unknown Shizuku check")
+                    else { val r = ShizukuReader.run(c); Reply(r.output, r.output) }
                 }
                 "list_upgrades" -> {
                     val items = upgradeMgr.pending()
