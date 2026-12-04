@@ -61,6 +61,7 @@ object Chats {
 
     @Synchronized fun clearAll(p: SharedPreferences) {
         p.edit().putString("chats", "[]").apply()
+        ChatMemory.deleteAll(p)
     }
 
     @Synchronized fun rename(p: SharedPreferences, id: String, name: String) {
@@ -71,7 +72,10 @@ object Chats {
         write(p, read(p).map { if (it.id == id) C(it.id, it.auto, it.time, it.log, it.ct, on) else it })
     }
 
-    @Synchronized fun delete(p: SharedPreferences, id: String) { write(p, read(p).filter { it.id != id }) }
+    @Synchronized fun delete(p: SharedPreferences, id: String) {
+        write(p, read(p).filter { it.id != id })
+        ChatMemory.delete(p, id)
+    }
 
     fun cur(p: SharedPreferences): String = p.getString("cur_id", "") ?: ""
     fun setCur(p: SharedPreferences, id: String) { p.edit().putString("cur_id", id).apply() }
