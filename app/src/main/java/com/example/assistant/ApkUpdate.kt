@@ -133,11 +133,24 @@ object ApkUpdate {
                 }
             }
             if (!file.exists() || file.length() == 0L) return "APK khaali aayi"
-            Handler(Looper.getMainLooper()).post { promptInstall(ctx) }
+            // Sirf download hota hai. Install tabhi hoga jab user app ke menu mein "Update & Install" dabaye.
+            p.edit().putBoolean(READY_KEY, true).apply()
             return null
         } catch (e: Exception) {
             return "Download fail: " + (e.message ?: "error")
         }
+    }
+
+    private const val READY_KEY = "update_ready"
+
+    /** True when a finished build's APK is downloaded and waiting for the user to tap Update & Install. */
+    fun isReadyToInstall(ctx: Context, p: SharedPreferences): Boolean =
+        p.getBoolean(READY_KEY, false) && File(File(ctx.cacheDir, "apk"), "update.apk").let { it.exists() && it.length() > 0L }
+
+    /** Called only from the user's own "Update & Install" tap. */
+    fun installDownloaded(ctx: Context, p: SharedPreferences) {
+        p.edit().putBoolean(READY_KEY, false).apply()
+        Handler(Looper.getMainLooper()).post { promptInstall(ctx) }
     }
 
     private fun promptInstall(ctx: Context) {
