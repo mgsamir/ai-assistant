@@ -40,8 +40,9 @@ object ScriptRunner {
 
     /** Returns the lowercase extension if it is an allowed script type, otherwise null. */
     fun allowedExtension(name: String): String? {
+        val base = name.substringBeforeLast('.', "")
         val ext = name.substringAfterLast('.', "").lowercase()
-        return if (ext in allowedExtensions && name.contains('.')) ext else null
+        return if (base.isNotEmpty() && ext in allowedExtensions) ext else null
     }
 
     fun sha256(bytes: ByteArray): String =
