@@ -1026,8 +1026,8 @@ class MainActivity : Activity() {
 
     // "photo/tasveer banao" jaisa seedha image-generation ka iraada: chat model ko fake
     // markdown link banane nahi diya jaata -- seedha asli Media.image() wale pipeline mein bheja jaata hai
-    private val IMAGE_GEN_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b[^.?!\\n]{0,25}\\b(banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render)\\b|\\b(generate|create|draw|design|make|render|banao|bana\\s?do|bana\\s?de)\\b[^.?!\\n]{0,25}\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b")
-    private val IMAGE_FOLLOWUP_MAKE_RE = Regex("(?i)\\b(banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render)\\b")
+    private val IMAGE_GEN_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b[^.?!\\n]{0,25}\\b(bana\\w*|bnado|bnao|generate|create|draw|design|make|render)\\b|\\b(generate|create|draw|design|make|render|banao|bana\\s?do|bana\\s?de)\\b[^.?!\\n]{0,25}\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b")
+    private val IMAGE_FOLLOWUP_MAKE_RE = Regex("(?i)\\b(bana\\w*|bnado|bnao|generate|create|draw|design|make|render)\\b")
     private val IMAGE_FOLLOWUP_EXCLUDE_RE = Regex("(?i)\\b(code|coding|program|script|function|app|website|email|letter|message|sms|whatsapp|call|alarm|timer|reminder|song|gana|poem|poetry|shayari|kahani|story|resume|plan|list|translate|anuvad|lyrics)\\b")
 
     // typed text dekh kar decide karo ki ye seedha ek nayi photo/image generate karne ki request hai
@@ -1039,8 +1039,11 @@ class MainActivity : Activity() {
     }
 
     // Sirf "photo banao" jaisa sandesh: koi vishay (subject) nahi hai to photo mat banao, pooch lo
-    private val IMAGE_WORDS_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo|banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render|bana|karo|kar|do|de|please|mujhe|meri|mera|ek|ki|ka|ke|a|an|the|of|me)\\b|फ़ोटो|फोटो|तस्वीर|बनाओ|बना\\s?दो|बनाइए")
+    private val IMAGE_WORDS_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo|bana\\w*|bnado|bnao|generate|create|draw|design|make|render|bana|karo|kar|do|de|please|mujhe|meri|mera|ek|ki|ka|ke|a|an|the|of|me|style|mein|mai|aur|comic|manga|anime|cartoon|realistic|watercolor|cinematic|chahiye|chaiye|hai|hain|abhi|ab|yaar|bhai)\\b|फ़ोटो|फोटो|तस्वीर|बनाओ|बना\\s?दो|बनाइए")
     private fun imageSubjectMissing(t: String): Boolean = t.replace(IMAGE_WORDS_RE, " ").count { it.isLetter() } < 2
+    // Photo ka vishay abhi nahi mila: adhoori request yahan rakhte hain, agle sandesh ko usi ka vishay samajhte hain
+    private var pendingImageText = ""
+    private val CANCEL_RE = Regex("(?i)\\b(cancel|rehne do|chhod do|chod do|band karo|nahi chahiye)\\b")
 
     private fun clearMode() {
         if (pendMode == "learn") AssistantService.engine?.learn = false
@@ -1482,17 +1485,25 @@ class MainActivity : Activity() {
         refreshHints()
         if (orbScreen.visibility == View.VISIBLE && !orbChat) toggleOrbChat()
         showChat("Tum: $tag0$t")
-        if (mode == "image" && att == null && imageSubjectMissing(t)) {
-            val ask = "Kya banaun? Jaise: \"ek sunset ki photo banao\" ya \"ek billi ki photo banao\"."
-            addAi(ask)
-            if (::orbList.isInitialized) orbAdd(false, ask)
-            return true
+        var imagePrompt = t
+        if (mode == "image" && att == null) {
+            val combined = (pendingImageText + " " + t).trim()
+            if (imageSubjectMissing(combined)) {
+                pendingImageText = combined
+                pendMode = "image"
+                val ask = "Kis cheez ki photo banaun? Jaise: \"ek ladka\", \"ek sunset\" ya \"ek billi\"."
+                addAi(ask)
+                if (::orbList.isInitialized) orbAdd(false, ask)
+                return true
+            }
+            pendingImageText = ""
+            imagePrompt = combined
         }
         if (key.isEmpty()) { finishMedia(null, mode, "API key not found"); return true }
         kotlin.concurrent.thread {
             var note = ""
             var out = when (mode) {
-                "image" -> Media.image(key, t, att, Models.sel(getSharedPreferences("p", Context.MODE_PRIVATE), "photo"))
+                "image" -> Media.image(key, imagePrompt, att, Models.sel(getSharedPreferences("p", Context.MODE_PRIVATE), "photo"))
                 "video" -> Media.video(key, t, Models.sel(getSharedPreferences("p", Context.MODE_PRIVATE), "video"))
                 else -> Media.music(key, t, Models.sel(getSharedPreferences("p", Context.MODE_PRIVATE), "music"))
             }
@@ -4285,6 +4296,7 @@ class MainActivity : Activity() {
         if (pendMode.isEmpty() && pendAtt?.first?.startsWith("image/") == true && EDIT_RE.containsMatchIn(t)) pendMode = "image"
         // "photo/star/X banao" jaisa seedha image-generation ka iraada ho to asli photo banane wale
         // pipeline mein bhejo -- chat model ko fake markdown image link likhne ka mauka hi na do
+        if (pendingImageText.isNotEmpty()) { if (CANCEL_RE.containsMatchIn(t)) pendingImageText = "" else if (pendAtt == null) pendMode = "image" }
         if (pendMode.isEmpty() && pendAtt == null && wantsImageGen(t)) pendMode = "image"
         lastImageGen = false
         if (runSpecial(t)) { input.text?.clear(); return }
@@ -4683,6 +4695,7 @@ class MainActivity : Activity() {
     private fun sendOrbText() {
         var t = orbInput.text.toString().trim()
         if (t.isEmpty()) return
+        if (pendingImageText.isNotEmpty()) { if (CANCEL_RE.containsMatchIn(t)) pendingImageText = "" else if (pendAtt == null) pendMode = "image" }
         if (pendMode.isEmpty() && pendAtt == null && wantsImageGen(t)) pendMode = "image"
         lastImageGen = false
         if (runSpecial(t)) { orbInput.text?.clear(); return }
