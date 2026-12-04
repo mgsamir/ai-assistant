@@ -1008,6 +1008,23 @@ class MainActivity : Activity() {
     private var pendMode = ""
     private var camUri: android.net.Uri? = null
     private var player: android.media.MediaPlayer? = null
+    // pichla jawab ek sach-much generate ki gayi photo tha -- agle chhote "X banao" sandesh ko
+    // usi ki tarah image-generation samjhane ke liye (jaise "Star banao" pichle photo ke baad)
+    private var lastImageGen = false
+
+    // "photo/tasveer banao" jaisa seedha image-generation ka iraada: chat model ko fake
+    // markdown link banane nahi diya jaata -- seedha asli Media.image() wale pipeline mein bheja jaata hai
+    private val IMAGE_GEN_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b[^.?!\\n]{0,25}\\b(banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render)\\b|\\b(generate|create|draw|design|make|render|banao|bana\\s?do|bana\\s?de)\\b[^.?!\\n]{0,25}\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b")
+    private val IMAGE_FOLLOWUP_MAKE_RE = Regex("(?i)\\b(banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render)\\b")
+    private val IMAGE_FOLLOWUP_EXCLUDE_RE = Regex("(?i)\\b(code|coding|program|script|function|app|website|email|letter|message|sms|whatsapp|call|alarm|timer|reminder|song|gana|poem|poetry|shayari|kahani|story|resume|plan|list|translate|anuvad|lyrics)\\b")
+
+    // typed text dekh kar decide karo ki ye seedha ek nayi photo/image generate karne ki request hai
+    private fun wantsImageGen(t: String): Boolean {
+        if (IMAGE_GEN_RE.containsMatchIn(t)) return true
+        if (!lastImageGen) return false
+        val words = t.trim().split(Regex("\\s+")).size
+        return words in 1..5 && IMAGE_FOLLOWUP_MAKE_RE.containsMatchIn(t) && !IMAGE_FOLLOWUP_EXCLUDE_RE.containsMatchIn(t)
+    }
 
     private fun clearMode() {
         if (pendMode == "learn") AssistantService.engine?.learn = false
@@ -1461,6 +1478,7 @@ class MainActivity : Activity() {
 
     private fun finishMedia(out: Media.Out?, kind: String, err: String, note: String = "") {
         removePending()
+        if (kind == "image") lastImageGen = out != null
         if (out == null) {
             val t = "Couldn't complete. " + err.ifBlank { "Try again." }
             addAi(t)
@@ -3816,6 +3834,10 @@ class MainActivity : Activity() {
         if (t.isEmpty()) t = "What's in this? Explain in simple words."
         // photo ke saath "badlo / 4K / hatao" jaisa kaam ho to seedha photo-edit chalao
         if (pendMode.isEmpty() && pendAtt?.first?.startsWith("image/") == true && EDIT_RE.containsMatchIn(t)) pendMode = "image"
+        // "photo/star/X banao" jaisa seedha image-generation ka iraada ho to asli photo banane wale
+        // pipeline mein bhejo -- chat model ko fake markdown image link likhne ka mauka hi na do
+        if (pendMode.isEmpty() && pendAtt == null && wantsImageGen(t)) pendMode = "image"
+        lastImageGen = false
         if (runSpecial(t)) { input.text?.clear(); return }
         val e = AssistantService.engine
         if (e == null) {
@@ -4212,6 +4234,8 @@ class MainActivity : Activity() {
     private fun sendOrbText() {
         var t = orbInput.text.toString().trim()
         if (t.isEmpty()) return
+        if (pendMode.isEmpty() && pendAtt == null && wantsImageGen(t)) pendMode = "image"
+        lastImageGen = false
         if (runSpecial(t)) { orbInput.text?.clear(); return }
         val e = AssistantService.engine
         if (e == null) {
