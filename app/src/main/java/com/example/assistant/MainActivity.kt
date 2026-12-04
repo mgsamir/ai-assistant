@@ -1360,8 +1360,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private val MAX_ATTACH_BYTES = 12_000_000
-
     private fun readPicked(u: android.net.Uri, forceMime: String? = null) {
         var name = "file"
         try {
@@ -1383,12 +1381,6 @@ class MainActivity : Activity() {
             if (bm != null) { setAtt(bm, name); return }
         }
         val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: return
-        // Base64 ~33% bada hota hai, aur model ki request ki limit ~20 MB hai, isliye raw file 12 MB tak.
-        if (bytes.size > MAX_ATTACH_BYTES) {
-            val mb = "%.1f".format(bytes.size / 1_000_000.0)
-            runOnUiThread { Toast.makeText(this, "File is too large (${mb} MB, max 12 MB)", Toast.LENGTH_LONG).show() }
-            return
-        }
         val ok = mime == "application/pdf" || mime.startsWith("audio/") || mime.startsWith("video/") || mime.startsWith("text/")
         pendAtt = Pair(if (ok) mime else "text/plain", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
         pendName = name
