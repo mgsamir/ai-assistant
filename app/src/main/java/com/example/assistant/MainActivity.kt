@@ -303,6 +303,14 @@ class MainActivity : Activity() {
         // Asli, alag-se verified confirmation yahin hoti hai -- ek real on-screen Yes/No dialog jo
         // user ko khud apni ungli se dabana padta hai. AI chat mein "haan" bol dene se ye verify
         // NAHI hota; SecurityManager.verifyConfirmation() sirf is "Run" button se hi chalta hai.
+        override fun onImageRequest(prompt: String) {
+            runOnUiThread {
+                pendMode = "image"
+                lastImageGen = false
+                runSpecial(prompt)
+            }
+        }
+
         override fun onConfirmRequest(command: String) {
             runOnUiThread {
                 android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -1014,7 +1022,7 @@ class MainActivity : Activity() {
 
     // "photo/tasveer banao" jaisa seedha image-generation ka iraada: chat model ko fake
     // markdown link banane nahi diya jaata -- seedha asli Media.image() wale pipeline mein bheja jaata hai
-    private val IMAGE_GEN_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b[^.?!\\n]{0,25}\\b(banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render)\\b|\\b(generate|create|draw|design|make|render|banao|bana\\s?do|bana\\s?de)\\b[^.?!\\n]{0,25}\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b")
+    private val IMAGE_GEN_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b[^.?!\\n]{0,25}\\b(banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render)\\b|\\b(generate|create|draw|design|make|render|banao|bana\\s?do|bana\\s?de)\\b[^.?!\\n]{0,25}\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b|\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?)\\b[^.?!\\n]{0,25}\\b(dikhao|dikha\\s?do|dikhaiye|dikhayein|bhejo|bhej\\s?do|bhejiye|show|send|chahiye|chahie|do|de\\s?do|de\\s?dijiye)\\b")
     private val IMAGE_FOLLOWUP_MAKE_RE = Regex("(?i)\\b(banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render)\\b")
     private val IMAGE_FOLLOWUP_EXCLUDE_RE = Regex("(?i)\\b(code|coding|program|script|function|app|website|email|letter|message|sms|whatsapp|call|alarm|timer|reminder|song|gana|poem|poetry|shayari|kahani|story|resume|plan|list|translate|anuvad|lyrics)\\b")
 
