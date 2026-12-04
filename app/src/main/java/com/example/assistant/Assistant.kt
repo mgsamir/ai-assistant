@@ -1635,9 +1635,9 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 }
                 when (state) {
                     "success" -> {
-                        tell("Build successful, installing new update.")
                         val err = ApkUpdate.downloadAndInstallApk(app, prefs, id)
                         if (err != null) tell("Build was fine but the download failed: $err", "Download failed.")
+                        else tell("Build successful. Open the menu and tap Update & Install to install it.", "Build successful. Tap Update & Install in the menu.")
                     }
                     "failure" -> {
                         tell("Build failed, checking logs.")

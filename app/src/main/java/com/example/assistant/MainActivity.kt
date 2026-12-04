@@ -1746,6 +1746,16 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f))
         rMemView.setOnClickListener { dlg.dismiss(); showChatMemoryDialog() }
         col.addView(rMemView)
+        // Self-update: build pura hone aur APK download hone ke baad hi ye button dikhta hai
+        if (ApkUpdate.isReadyToInstall(this, memPrefs)) {
+            val rUpd = LinearLayout(this)
+            rUpd.gravity = Gravity.CENTER_VERTICAL
+            rUpd.setPadding(0, dp(14), 0, dp(14))
+            rUpd.addView(TextView(this).apply { text = "Update & Install"; textSize = 19f; setTextColor(Color.parseColor("#6EA8FF")); typeface = Typeface.DEFAULT_BOLD },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            rUpd.setOnClickListener { dlg.dismiss(); ApkUpdate.installDownloaded(this, memPrefs) }
+            col.addView(rUpd)
+        }
         // Smali ki entry menu se hata di (code showAppPicker() mein maujood hai, chahe to ek line mein wapas aa jaayegi)
         dlg.setContentView(col)
         dlg.window?.apply {
