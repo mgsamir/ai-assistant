@@ -1381,10 +1381,6 @@ class MainActivity : Activity() {
             if (bm != null) { setAtt(bm, name); return }
         }
         val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: return
-        if (bytes.size > 8_000_000) {
-            runOnUiThread { Toast.makeText(this, "File is too large (max 8 MB)", Toast.LENGTH_LONG).show() }
-            return
-        }
         val ok = mime == "application/pdf" || mime.startsWith("audio/") || mime.startsWith("video/") || mime.startsWith("text/")
         pendAtt = Pair(if (ok) mime else "text/plain", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
         pendName = name
