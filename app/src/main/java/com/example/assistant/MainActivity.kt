@@ -1261,6 +1261,15 @@ class MainActivity : Activity() {
         super.onActivityResult(rq, rs, d)
         external = false
         if (rq == REQ_BRAIN_FILE) { if (rs == RESULT_OK) d?.data?.let { importBrain(it) }; return }
+        if (rq == REQ_SCRIPT_FILE) {
+            if (rs == RESULT_OK) d?.data?.let { uri ->
+                kotlin.concurrent.thread {
+                    val msg = ScriptRunner.addScript(this, uri)
+                    runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show(); scriptsRefresh?.invoke() }
+                }
+            }
+            return
+        }
         if (rs != RESULT_OK) {
             if (rq == 102) camUri?.let { try { contentResolver.delete(it, null, null) } catch (e: Exception) { } }
             return
@@ -1686,6 +1695,14 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
         r2d.setOnClickListener { dlg.dismiss(); showHealthCheckScreen() }
         col.addView(r2d)
+        val r2s = LinearLayout(this)
+        r2s.gravity = Gravity.CENTER_VERTICAL
+        r2s.setPadding(0, dp(14), 0, dp(14))
+        r2s.addView(IconView(this).apply { kind = 20 }, LinearLayout.LayoutParams(dp(48), dp(40)))
+        r2s.addView(TextView(this).apply { text = "Test scripts"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        r2s.setOnClickListener { dlg.dismiss(); showTestScriptsScreen() }
+        col.addView(r2s)
         val r2e = LinearLayout(this)
         r2e.gravity = Gravity.CENTER_VERTICAL
         r2e.setPadding(0, dp(14), 0, dp(14))
@@ -2080,6 +2097,90 @@ class MainActivity : Activity() {
         back.background = oval("#1A1A1A")
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Upgrades"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        dlg.setContentView(root)
+        dlg.show()
+    }
+
+    // ---------- Test Scripts: apni .sh / .py scripts. Sirf native buttons se approve/run hoti hain, AI se nahi ----------
+    private val REQ_SCRIPT_FILE = 7302
+    private var scriptsRefresh: (() -> Unit)? = null
+
+    private fun showTestScriptsScreen() {
+        val dlg = fullDlg()
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(24)) }
+
+        fun label(text: String, size: Float = 15f, color: String = "#FFFFFF") = TextView(this).apply {
+            this.text = text; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
+        }
+        fun button(text: String, color: String = "#6EA8FF", onClick: () -> Unit) = TextView(this).apply {
+            this.text = text; textSize = 14f; setTextColor(Color.parseColor(color)); setPadding(dp(10), dp(8), dp(12), dp(8))
+            setOnClickListener { onClick() }
+        }
+        fun render() {
+            content.removeAllViews()
+            content.addView(label("Scripts run only from this app's private folder. Each script must be approved once. If its content changes, it must be approved again.", 13f, "#9AA0A6"))
+            content.addView(button("+ Add script (.sh or .py)") {
+                try {
+                    scriptsRefresh = { render() }
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_SCRIPT_FILE)
+                } catch (e: Exception) { Toast.makeText(this, "Couldn't open file picker", Toast.LENGTH_SHORT).show() }
+            })
+            val scripts = ScriptRunner.list(this)
+            if (scripts.isEmpty()) content.addView(label("No scripts added yet."))
+            scripts.forEach { s ->
+                val statusText = when (s.status) {
+                    ScriptRunner.Status.APPROVED -> "Approved, ready to run"
+                    ScriptRunner.Status.NOT_APPROVED -> "Not approved yet"
+                    ScriptRunner.Status.CHANGED_NEEDS_APPROVAL -> "File changed, approve again"
+                }
+                content.addView(label(s.name, 17f))
+                content.addView(label("$statusText - ${s.sizeBytes} bytes", 13f, "#9AA0A6"))
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                if (s.status != ScriptRunner.Status.APPROVED) row.addView(button("Approve") {
+                    android.app.AlertDialog.Builder(this).setTitle("Approve script?")
+                        .setMessage("Approve \"${s.name}\"? Approve only scripts you wrote or fully trust. It can run on this phone until its content changes.")
+                        .setPositiveButton("Approve") { _, _ -> ScriptRunner.approve(this, s.name); render() }
+                        .setNegativeButton("Cancel", null).show()
+                })
+                if (s.status == ScriptRunner.Status.APPROVED) row.addView(button("Run") {
+                    android.app.AlertDialog.Builder(this).setTitle("Run script?")
+                        .setMessage("Run \"${s.name}\" now? It stops automatically after ${ScriptRunner.TIMEOUT_SECONDS} seconds, and its output is shown here.")
+                        .setPositiveButton("Run") { _, _ ->
+                            Toast.makeText(this, "Running...", Toast.LENGTH_SHORT).show()
+                            kotlin.concurrent.thread {
+                                val r = ScriptRunner.run(this, s.name)
+                                runOnUiThread {
+                                    android.app.AlertDialog.Builder(this)
+                                        .setTitle(if (r.ok) "Finished" else "Did not finish")
+                                        .setMessage(r.output.take(ScriptRunner.MAX_OUTPUT_CHARS))
+                                        .setPositiveButton("OK", null).show()
+                                }
+                            }
+                        }
+                        .setNegativeButton("Cancel", null).show()
+                })
+                row.addView(button("Delete", "#FF6B6B") {
+                    android.app.AlertDialog.Builder(this).setTitle("Delete script?")
+                        .setMessage("Remove \"${s.name}\" from this app?")
+                        .setPositiveButton("Delete") { _, _ -> ScriptRunner.remove(this, s.name); render() }
+                        .setNegativeButton("Cancel", null).show()
+                })
+                content.addView(row)
+            }
+        }
+        render()
+        val sv = ScrollView(this); sv.addView(content)
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        val topBar = FrameLayout(this)
+        topBar.setBackgroundColor(Color.BLACK)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        topBar.addView(TextView(this).apply { text = "Test scripts"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
         root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
         dlg.setContentView(root)
