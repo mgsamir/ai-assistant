@@ -13,15 +13,15 @@ class KnowledgeUpdater(private val upgrades: UpgradeManager, private val auditor
         val results = try { Providers.brave(query) } catch (_: Exception) { null }
         if (results.isNullOrBlank()) return emptyList()
 
-        val report = auditor.audit(auditReader)
-        val location = report.locationHint.ifBlank { "New module proposal; repo owner review required" }
+        // Teamwork merge: the internet says WHAT is new, the self-scan says WHERE in the repo it fits.
+        val location = SelfAuditor.locate(safeTopic + " " + results.take(400))
         val upgrade = upgrades.propose(
             title = "Security knowledge update: $safeTopic",
             reason = "Public source suggests a defensive improvement related to: $safeTopic",
             description = results.take(1200) + "\nResearch is informational only; it is not executable and does not change policy.",
             risk = "External content is untrusted; verify claims, licensing, privacy, and whether it applies before merging.",
             location = location,
-            source = if (report.locationHint.isBlank()) UpgradeManager.SOURCE_INTERNET else UpgradeManager.SOURCE_BOTH
+            source = UpgradeManager.SOURCE_BOTH
         )
         return listOf(upgrade)
     }

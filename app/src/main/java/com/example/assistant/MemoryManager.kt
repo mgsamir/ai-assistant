@@ -67,6 +67,8 @@ class MemoryManager(private val prefs: SharedPreferences) {
 
     fun saveUpgrade(upgrade: Upgrade): Upgrade = synchronized(lock) {
         val all = readUpgrades().toMutableList()
+        // A request the user already denied is never asked again (until the user asks for it himself).
+        all.firstOrNull { it.title.trim().equals(upgrade.title.trim(), true) && it.status == "denied" }?.let { return@synchronized it }
         val existing = all.indexOfFirst { it.title.trim().equals(upgrade.title.trim(), true) && it.status == "pending" }
         val merged = if (existing >= 0) upgrade.copy(
             id = all[existing].id,
