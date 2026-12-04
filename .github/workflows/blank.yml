@@ -30,9 +30,41 @@ jobs:
           else
             echo "::error::No signing key. Add the DEBUG_KEYSTORE_B64 repository secret."; exit 1
           fi
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          retention-days: 7
+          path: app/build/reports/tests/testDebugUnitTest
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: my-assistant-apk
           retention-days: 1
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  # Auto-delete: after a new APK is built successfully, every older my-assistant-apk artifact is
+  # removed, so only the latest build stays in the Actions tab. Runs only when the build succeeded,
+  # so a failed build never wipes out the last working APK.
+  cleanup-old-apks:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete older APK artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh api --paginate "repos/$REPO/actions/artifacts?name=my-assistant-apk&per_page=100" \
+            -q ".artifacts[] | select(.workflow_run.id != $RUN_ID) | .id" > old_ids.txt
+          COUNT=$(wc -l < old_ids.txt)
+          echo "Deleting $COUNT older my-assistant-apk artifact(s); keeping run $RUN_ID"
+          while read -r ID; do
+            [ -n "$ID" ] && gh api -X DELETE "repos/$REPO/actions/artifacts/$ID"
+          done < old_ids.txt

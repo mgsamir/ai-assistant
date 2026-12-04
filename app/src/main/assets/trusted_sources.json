@@ -1,0 +1,58 @@
+{
+  "AI and models": [
+    "ai.google.dev", "huggingface.co", "qwenlm.github.io", "ai.meta.com", "docs.mistral.ai",
+    "openai.com", "platform.openai.com", "anthropic.com", "docs.anthropic.com", "console.groq.com",
+    "openrouter.ai", "ollama.com", "github.com", "github.blog", "developers.google.com", "fast.ai", "coursera.org"
+  ],
+  "Android and mobile": [
+    "developer.android.com", "android-developers.googleblog.com", "source.android.com",
+    "flutter.dev", "reactnative.dev", "developer.apple.com"
+  ],
+  "Programming and coding": [
+    "freecodecamp.org", "python.org", "docs.python.org", "khanacademy.org", "theodinproject.com",
+    "exercism.org", "kotlinlang.org", "play.kotlinlang.org", "docs.oracle.com", "developer.mozilla.org",
+    "typescriptlang.org", "doc.rust-lang.org", "go.dev", "git-scm.com", "docs.github.com",
+    "postgresql.org", "sqlite.org", "stackoverflow.com"
+  ],
+  "Linux and open source": [
+    "man7.org", "kernel.org", "linuxjourney.com", "ubuntu.com", "debian.org", "wiki.archlinux.org",
+    "training.linuxfoundation.org", "gnu.org", "access.redhat.com"
+  ],
+  "Cybersecurity (defense)": [
+    "attack.mitre.org", "nvd.nist.gov", "cve.mitre.org", "nist.gov", "csrc.nist.gov", "owasp.org",
+    "cisa.gov", "cert-in.org.in", "msrc.microsoft.com", "projectzero.google", "sans.org",
+    "cybrary.it", "netacad.com", "tryhackme.com", "hackthebox.com",
+    "bleepingcomputer.com", "thehackernews.com", "feedburner.com", "hnrss.org", "lwn.net"
+  ],
+  "Networking": [
+    "cloudflare.com", "rfc-editor.org"
+  ],
+  "Crypto (basics only)": [
+    "bitcoin.org", "ethereum.org", "coinbase.com", "sec.gov"
+  ],
+  "Investment (education only)": [
+    "investor.sebi.gov.in", "investor.gov", "rbi.org.in", "nseindia.com", "amfiindia.com",
+    "investopedia.com", "bogleheads.org", "bseindia.com"
+  ],
+  "Market news (headlines only)": [
+    "reuters.com", "bloomberg.com", "ft.com", "economictimes.indiatimes.com", "livemint.com", "moneycontrol.com"
+  ],
+  "Tech news": [
+    "arstechnica.com", "theverge.com", "techcrunch.com", "news.ycombinator.com", "bbc.com"
+  ],
+  "Science": [
+    "arxiv.org", "wikipedia.org", "ocw.mit.edu"
+  ],
+  "Hardware": [
+    "raspberrypi.com", "docs.arduino.cc", "learn.adafruit.com"
+  ],
+  "Health (general)": [
+    "who.int", "cdc.gov", "nhs.uk"
+  ],
+  "Government India": [
+    "cert-in.org.in", "meity.gov.in"
+  ],
+  "Social media (public posts only, no login)": [
+    "instagram.com", "facebook.com", "twitter.com", "x.com"
+  ]
+}

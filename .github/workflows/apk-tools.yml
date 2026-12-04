@@ -17,6 +17,9 @@ on:
 jobs:
   apk-tools:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v4
 
@@ -71,3 +74,18 @@ jobs:
         with:
           name: ads-removed-signed-apk
           path: output-ads-removed-signed.apk
+
+      # Auto-delete: keep only the APK from this run; older ads-removed-signed-apk artifacts are removed.
+      - name: Delete older rebuilt APK artifacts (only in remove_ads_and_rebuild mode)
+        if: ${{ inputs.mode == 'remove_ads_and_rebuild' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh api --paginate "repos/$REPO/actions/artifacts?name=ads-removed-signed-apk&per_page=100" \
+            -q ".artifacts[] | select(.workflow_run.id != $RUN_ID) | .id" > old_ids.txt
+          echo "Deleting $(wc -l < old_ids.txt) older ads-removed-signed-apk artifact(s)"
+          while read -r ID; do
+            [ -n "$ID" ] && gh api -X DELETE "repos/$REPO/actions/artifacts/$ID"
+          done < old_ids.txt

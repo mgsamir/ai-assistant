@@ -1243,6 +1243,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(rq: Int, rs: Int, d: Intent?) {
         super.onActivityResult(rq, rs, d)
         external = false
+        if (rq == REQ_BRAIN_FILE) { if (rs == RESULT_OK) d?.data?.let { importBrain(it) }; return }
         if (rs != RESULT_OK) {
             if (rq == 102) camUri?.let { try { contentResolver.delete(it, null, null) } catch (e: Exception) { } }
             return
@@ -1667,6 +1668,22 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
         r2d.setOnClickListener { dlg.dismiss(); showHealthCheckScreen() }
         col.addView(r2d)
+        val r2e = LinearLayout(this)
+        r2e.gravity = Gravity.CENTER_VERTICAL
+        r2e.setPadding(0, dp(14), 0, dp(14))
+        r2e.addView(IconView(this).apply { kind = 41 }, LinearLayout.LayoutParams(dp(48), dp(40)))
+        r2e.addView(TextView(this).apply { text = "Learning"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        r2e.setOnClickListener { dlg.dismiss(); showLearningScreen() }
+        col.addView(r2e)
+        val r2f = LinearLayout(this)
+        r2f.gravity = Gravity.CENTER_VERTICAL
+        r2f.setPadding(0, dp(14), 0, dp(14))
+        r2f.addView(IconView(this).apply { kind = 41 }, LinearLayout.LayoutParams(dp(48), dp(40)))
+        r2f.addView(TextView(this).apply { text = "Threat Library"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        r2f.setOnClickListener { dlg.dismiss(); showThreatLibraryScreen() }
+        col.addView(r2f)
         val r3 = LinearLayout(this)
         r3.gravity = Gravity.CENTER_VERTICAL
         r3.setPadding(0, dp(14), 0, dp(14))
@@ -2052,6 +2069,255 @@ class MainActivity : Activity() {
     }
 
     // ---------- Health Check: SelfAuditor ka READ-ONLY report (repo scan), status ke saath ----------
+    private val REQ_BRAIN_FILE = 7301
+    private var learningRefresh: (() -> Unit)? = null
+
+    /** Copies a picked model file into the brain folder on a background thread, showing progress. */
+    private fun importBrain(uri: android.net.Uri) {
+        val toast = android.widget.Toast.makeText(this, "Adding brain... 0%", android.widget.Toast.LENGTH_LONG)
+        toast.show()
+        kotlin.concurrent.thread {
+            var lastShown = 0
+            val msg = Brain.importFrom(this, uri) { pct ->
+                if (pct - lastShown >= 10) { lastShown = pct; runOnUiThread { android.widget.Toast.makeText(this, "Adding brain... $pct%", android.widget.Toast.LENGTH_SHORT).show() } }
+            }
+            runOnUiThread {
+                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+                learningRefresh?.invoke()
+            }
+        }
+    }
+
+    // Opened from the "Upgrade ready" or "Learning update" notification while the app is already running.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        when (intent.getStringExtra("open")) {
+            "upgrades" -> showUpgradesScreen()
+            "learning" -> showLearningScreen()
+        }
+    }
+
+    // ---------- Threat Library: MITRE/OWASP defensive knowledge, with source links to open ----------
+    private fun showThreatLibraryScreen() {
+        val dlg = fullDlg()
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30)) }
+        fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
+            text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+        content.addView(label("Defensive Threat Intelligence Library", 17f, bold = true))
+        content.addView(label("MITRE ATT&CK and OWASP mapped knowledge: how to detect and defend. No exploit code is ever stored here.", 13f, "#8E8E96"))
+        val entries = ThreatIntel.all(this).sortedBy { it.topic }
+        entries.forEach { e ->
+            content.addView(label(e.topic + (if (e.mitreId.isNotBlank()) "  (${e.mitreId})" else "") + (if (e.owasp.isNotBlank()) "  [${e.owasp}]" else ""), 15.5f, bold = true).apply { setPadding(0, dp(16), 0, dp(2)) })
+            if (e.howItWorks.isNotBlank()) content.addView(label(e.howItWorks, 13f, "#C9C9CE"))
+            if (e.iocs.isNotEmpty()) content.addView(label("IOCs: " + e.iocs.joinToString(" | "), 12.5f, "#8E8E96"))
+            if (e.mitigation.isNotEmpty()) content.addView(label("Mitigation: " + e.mitigation.first() + if (e.mitigation.size > 1) " (+${e.mitigation.size - 1} more)" else "", 13f, "#C9C9CE"))
+            e.sources.forEach { src ->
+                content.addView(TextView(this).apply {
+                    text = "→ [${src.kind}] ${src.label}"
+                    textSize = 13f; setTextColor(Color.parseColor("#6EA8FF")); setPadding(0, dp(4), 0, dp(4))
+                    setOnClickListener {
+                        try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(src.url))) }
+                        catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link", android.widget.Toast.LENGTH_SHORT).show() }
+                    }
+                })
+            }
+        }
+        if (entries.isEmpty()) content.addView(label("No entries yet.", color = "#8E8E96"))
+        val sv = ScrollView(this); sv.addView(content)
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        val topBar = FrameLayout(this)
+        topBar.setBackgroundColor(Color.BLACK)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        topBar.addView(TextView(this).apply { text = "Threat Library"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        dlg.setContentView(root)
+        dlg.show()
+    }
+
+    // ---------- Learning: on-device brain + what the assistant learned by itself ----------
+    private fun showLearningScreen() {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val dlg = fullDlg()
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30)) }
+        fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
+            text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+        fun action(t: String, onClick: () -> Unit) = TextView(this).apply {
+            text = t; textSize = 15f; setTextColor(Color.parseColor("#6EA8FF")); setPadding(0, dp(12), 0, dp(12))
+            setOnClickListener { onClick() }
+        }
+        fun render() {
+            content.removeAllViews()
+            content.addView(label("Brain", 17f, bold = true))
+            content.addView(label(Brain.status(this), color = "#8E8E96"))
+            if (!Brain.isInstalled(this)) content.addView(label("The on-device brain lets the assistant understand what it reads without any API key or limit. It needs about 2 GB of free memory.", 13f, "#8E8E96"))
+            Brain.models(this).forEach { m ->
+                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                row.addView(label((if (m.active) "\u2713 " else "") + "${m.name} (${m.sizeMb} MB)", 13.5f, if (m.active) "#FFFFFF" else "#8E8E96"),
+                    LinearLayout.LayoutParams(0, -2, 1f))
+                if (!m.active) row.addView(action("Use") { Brain.setActive(this, m.name); render() }.apply { setPadding(dp(10), dp(8), dp(10), dp(8)) })
+                row.addView(action("Delete") {
+                    android.app.AlertDialog.Builder(this).setTitle("Delete brain?").setMessage(m.name)
+                        .setPositiveButton("Delete") { _, _ -> Brain.delete(this, m.name); render() }
+                        .setNegativeButton("Cancel", null).show()
+                }.apply { setTextColor(Color.parseColor("#FF6B6B")); setPadding(dp(10), dp(8), dp(10), dp(8)) })
+                content.addView(row)
+            }
+            content.addView(action("Add model file from phone (.task)") {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                learningRefresh = { render() }
+                startActivityForResult(i, REQ_BRAIN_FILE)
+            })
+            if (Brain.models(this).none { it.name.startsWith("qwen2.5-1.5b-instruct-q8") }) content.addView(action("Download default brain (1.6 GB of data)") {
+                android.widget.Toast.makeText(this, Brain.startDownload(this), android.widget.Toast.LENGTH_LONG).show(); render()
+            })
+            val last = p.getLong("learning_last_run", 0L)
+            val headerRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(18), 0, dp(6)) }
+            headerRow.addView(label("Self-learning", 17f, bold = true).apply { setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            val learningSwitch = android.widget.Switch(this).apply {
+                isChecked = p.getBoolean("learning_enabled", true)
+                setOnCheckedChangeListener { _, checked ->
+                    p.edit().putBoolean("learning_enabled", checked).apply()
+                    android.widget.Toast.makeText(this@MainActivity,
+                        if (checked) "Self-learning turned on." else "Self-learning turned off. Nothing new will be read until you turn it back on.",
+                        android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            headerRow.addView(learningSwitch)
+            content.addView(headerRow)
+            content.addView(label("Learns by itself every day while the phone is charging and online. It decides what to learn, searches the web and YouTube by itself, and follows useful channels. Uses about 10-30 MB of data per day.", 13f, "#8E8E96"))
+            val apiRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(2)) }
+            apiRow.addView(label("Learn with API models", 15.5f, bold = true).apply { setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            apiRow.addView(android.widget.Switch(this).apply {
+                isChecked = CloudLearner.enabled(this@MainActivity)
+                setOnCheckedChangeListener { _, checked -> CloudLearner.setEnabled(this@MainActivity, checked) }
+            })
+            content.addView(apiRow)
+            content.addView(label(CloudLearner.summary(this) + " Learn now uses them any time, day or night, and does not heat the phone.", 13f, "#8E8E96"))
+            content.addView(label("Today's report", 15.5f, "#FFFFFF", bold = true).apply { setPadding(0, dp(10), 0, dp(2)) })
+            content.addView(label("Notes in library: ${KnowledgeLibrary.count(this)}", color = "#8E8E96"))
+            content.addView(label(if (last == 0L) "Last run: not yet" else "Last run: " +
+                java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(last)) +
+                " (${p.getInt("learning_last_count", 0)} new)", color = "#8E8E96"))
+            val lastTopics = p.getString("learning_last_topics", "") ?: ""
+            if (lastTopics.isNotBlank()) content.addView(label("Chose to study last time: $lastTopics", 13f, "#8E8E96"))
+            content.addView(label("Interests (grow as it learns)", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+            content.addView(label(Curiosity.interests(this).sortedByDescending { it.score }.take(10)
+                .joinToString("\n") { "\u2022 ${it.topic}" + (if (it.studied > 0) " (studied ${it.studied}x)" else "") }, 13.5f, "#8E8E96"))
+            val followed = Curiosity.channels(this).filter { it.useful >= 2 }
+            if (followed.isNotEmpty()) {
+                content.addView(label("YouTube channels it follows by itself", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+                content.addView(label(followed.joinToString("\n") { "\u2022 ${it.name}" }, 13.5f, "#8E8E96"))
+            }
+            content.addView(action("Learn now") {
+                if (!p.getBoolean("learning_enabled", true)) {
+                    android.widget.Toast.makeText(this, "Self-learning is turned off. Turn it on above first.", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    LearningScheduler.runNow(this)
+                    android.widget.Toast.makeText(this, "Learning started in the background.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            })
+            content.addView(action("Refresh") { render() })
+            content.addView(label("Knowledge Library", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+            val searchBox = android.widget.EditText(this).apply {
+                hint = "Search a book (topic) or a chapter"
+                setHintTextColor(Color.parseColor("#6B6B70")); setTextColor(Color.WHITE)
+                setBackgroundColor(Color.parseColor("#1A1A1A")); setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            content.addView(searchBox)
+            val resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            content.addView(resultsBox)
+            val expanded = mutableSetOf<String>()
+
+            fun renderBooks(q: String) {
+                resultsBox.removeAllViews()
+                val books = KnowledgeLibrary.books(this, q)
+                if (books.isEmpty()) {
+                    resultsBox.addView(label(if (q.isBlank()) "Nothing learned yet." else "No matches for \"$q\".", 13f, "#8E8E96"))
+                    return
+                }
+                if (q.isNotBlank()) expanded.addAll(books.map { it.topic }) // searching opens the matching books
+                books.forEach { book ->
+                    val isOpen = book.topic in expanded
+                    val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
+                    row.addView(TextView(this).apply { text = if (isOpen) "▾" else "▸"; setTextColor(Color.parseColor("#6EA8FF")); textSize = 14f },
+                        LinearLayout.LayoutParams(dp(20), -2))
+                    row.addView(label("📘 " + book.topic, 15.5f, "#FFFFFF", bold = true).apply { setPadding(dp(4), 0, 0, 0) },
+                        LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(label("${book.chapters.size} ch.", 12.5f, "#6B6B70"))
+                    val chapters = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, 0, dp(8)); visibility = if (isOpen) android.view.View.VISIBLE else android.view.View.GONE }
+                    book.chapters.forEachIndexed { i, e ->
+                        chapters.addView(label("${i + 1}. ${e.title}", 14f, "#FFFFFF", bold = true).apply { setPadding(0, dp(8), 0, dp(2)) })
+                        if (e.kind == "technique") chapters.addView(label("🛡 Defense note -- attack steps withheld, see below", 11.5f, "#E0A030"))
+                        chapters.addView(label(e.source, 12f, "#6B6B70"))
+                        chapters.addView(label(e.summary, 13f, "#B0B0B6"))
+                        if (e.summary.endsWith("…[condensed]")) chapters.addView(label("(shrunk over time to save space; full text kept in the archive)", 11.5f, "#6B6B70").apply {
+                            setOnClickListener {
+                                val full = KnowledgeLibrary.fromArchive(this@MainActivity, e.url)?.summary
+                                android.app.AlertDialog.Builder(this@MainActivity).setTitle(e.title)
+                                    .setMessage(full ?: "Original text not found in the archive.")
+                                    .setPositiveButton("Close", null).show()
+                            }
+                        })
+                        chapters.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
+                            setPadding(0, dp(4), 0, dp(4))
+                            setOnClickListener {
+                                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
+                                catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
+                            }
+                        })
+                        chapters.addView(label("Delete this note", 13f, "#FF6B6B").apply {
+                            setPadding(0, 0, 0, dp(10))
+                            setOnClickListener {
+                                android.app.AlertDialog.Builder(this@MainActivity).setTitle("Delete this note?").setMessage(e.title)
+                                    .setPositiveButton("Delete") { _, _ ->
+                                        KnowledgeLibrary.delete(this@MainActivity, e.url)
+                                        renderBooks(searchBox.text?.toString().orEmpty())
+                                    }
+                                    .setNegativeButton("Keep", null).show()
+                            }
+                        })
+                    }
+                    row.setOnClickListener {
+                        if (book.topic in expanded) expanded.remove(book.topic) else expanded.add(book.topic)
+                        renderBooks(searchBox.text?.toString().orEmpty())
+                    }
+                    resultsBox.addView(row)
+                    resultsBox.addView(chapters)
+                }
+            }
+            searchBox.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(ed: android.text.Editable?) = renderBooks(ed?.toString().orEmpty())
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+            renderBooks("")
+        }
+        render()
+        val sv = ScrollView(this); sv.addView(content)
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        val topBar = FrameLayout(this)
+        topBar.setBackgroundColor(Color.BLACK)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        topBar.addView(TextView(this).apply { text = "Learning"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        dlg.setContentView(root)
+        dlg.show()
+    }
+
     private fun showHealthCheckScreen() {
         val p = getSharedPreferences("p", Context.MODE_PRIVATE)
         val mm = MemoryManager(p)
@@ -3501,6 +3767,11 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Usage.p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        LearningScheduler.ensure(this)
+        when (intent?.getStringExtra("open")) {
+            "upgrades" -> window.decorView.postDelayed({ showUpgradesScreen() }, 600)
+            "learning" -> window.decorView.postDelayed({ showLearningScreen() }, 600)
+        }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
