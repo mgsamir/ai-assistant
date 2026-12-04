@@ -1896,7 +1896,7 @@ class MainActivity : Activity() {
         col.addView(btns, LinearLayout.LayoutParams(-1, -2))
         if (reverse) col.addView(btns2, LinearLayout.LayoutParams(-1, -2))
         col.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(col, FrameLayout.LayoutParams(-1, -1))
+        root.addView(col, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -1926,7 +1926,7 @@ class MainActivity : Activity() {
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -1983,7 +1983,7 @@ class MainActivity : Activity() {
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(body)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val title = TextView(this).apply { textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.START }
         var cur = ""
         var viewing: String? = null
@@ -2151,7 +2151,7 @@ class MainActivity : Activity() {
         }
         rebuild()
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2258,7 +2258,7 @@ class MainActivity : Activity() {
         }
         render()
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2331,7 +2331,7 @@ class MainActivity : Activity() {
         }
         if (entries.isEmpty()) content.addView(label("No entries yet.", color = "#8E8E96"))
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2508,7 +2508,7 @@ class MainActivity : Activity() {
         }
         render()
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2534,7 +2534,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply { text = "Running self-audit..."; setTextColor(Color.parseColor("#8E8E96")); textSize = 15f })
         }
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2572,7 +2572,7 @@ class MainActivity : Activity() {
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2744,7 +2744,7 @@ class MainActivity : Activity() {
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
 
         var tab = 0
         var busyImg = false
