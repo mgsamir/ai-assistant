@@ -391,6 +391,7 @@ class MainActivity : Activity() {
     private val ENH_RE = Regex("(?i)(4k|8k|2k|\\bhd\\b|full\\s?hd|upscal|enhanc|saaf|clear|clarity|sharp|quality|dhundhl|blur|resolution|badha|sudhar|restore)")
 
     private val IMG_TAG = Regex("\u2060IMG:([^\u2060]*)\u2060")
+    private val GEN_TAG = Regex("\u2060GEN:([^\u2060]*)\u2060")
 
     private fun splitImg(s: String): Pair<String, String?> {
         val m = IMG_TAG.find(s) ?: return Pair(s, null)
@@ -978,6 +979,14 @@ class MainActivity : Activity() {
     }
 
     // Purani baat-cheet dobara dikhao (ऐप wapas kholne par)
+    private fun addSavedImage(name: String) {
+        val f = java.io.File(genDir, name)
+        if (!f.isFile) return
+        val bytes = try { f.readBytes() } catch (e: Exception) { return }
+        chatList.addView(mediaView(Media.Out(bytes, "image/" + f.extension.lowercase().ifBlank { "jpeg" }), "image", null),
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); bottomMargin = dp(8) })
+    }
+
     private fun rebuildChat(log: String) {
         aurora?.stopNow()
         rebuilding = true
@@ -995,7 +1004,10 @@ class MainActivity : Activity() {
             if (t.startsWith("Tum:")) addUser(t.removePrefix("Tum:").trim())
             else if (t.startsWith("AI:")) {
                 val body = t.removePrefix("AI:").trim()
-                addAi(body.substringBeforeLast('\u2063').trim(), body.substringAfterLast('\u2063', ""))
+                val gen = GEN_TAG.find(body)
+                val text = if (gen != null) body.replace(gen.value, "").trim() else body
+                if (text.isNotBlank() || gen == null) addAi(text.substringBeforeLast('\u2063').trim(), text.substringAfterLast('\u2063', ""))
+                if (gen != null) addSavedImage(gen.groupValues[1])
             }
         }
     }
@@ -1025,6 +1037,10 @@ class MainActivity : Activity() {
         val words = t.trim().split(Regex("\\s+")).size
         return words in 1..5 && IMAGE_FOLLOWUP_MAKE_RE.containsMatchIn(t) && !IMAGE_FOLLOWUP_EXCLUDE_RE.containsMatchIn(t)
     }
+
+    // Sirf "photo banao" jaisa sandesh: koi vishay (subject) nahi hai to photo mat banao, pooch lo
+    private val IMAGE_WORDS_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo|banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render|bana|karo|kar|do|de|please|mujhe|meri|mera|ek|ki|ka|ke|a|an|the|of|me)\\b|फ़ोटो|फोटो|तस्वीर|बनाओ|बना\\s?दो|बनाइए")
+    private fun imageSubjectMissing(t: String): Boolean = t.replace(IMAGE_WORDS_RE, " ").count { it.isLetter() } < 2
 
     private fun clearMode() {
         if (pendMode == "learn") AssistantService.engine?.learn = false
@@ -1466,6 +1482,12 @@ class MainActivity : Activity() {
         refreshHints()
         if (orbScreen.visibility == View.VISIBLE && !orbChat) toggleOrbChat()
         showChat("Tum: $tag0$t")
+        if (mode == "image" && att == null && imageSubjectMissing(t)) {
+            val ask = "Kya banaun? Jaise: \"ek sunset ki photo banao\" ya \"ek billi ki photo banao\"."
+            addAi(ask)
+            if (::orbList.isInitialized) orbAdd(false, ask)
+            return true
+        }
         if (key.isEmpty()) { finishMedia(null, mode, "API key not found"); return true }
         kotlin.concurrent.thread {
             var note = ""
@@ -1481,12 +1503,12 @@ class MainActivity : Activity() {
                 if (e2 != null) { out = e2.first; note = "Gemini image model unavailable, so the photo was enhanced on-device: " + e2.second }
             }
             val fin = out
-            runOnUiThread { finishMedia(fin, mode, err, note) }
+            runOnUiThread { finishMedia(fin, mode, err, note, t) }
         }
         return true
     }
 
-    private fun finishMedia(out: Media.Out?, kind: String, err: String, note: String = "") {
+    private fun finishMedia(out: Media.Out?, kind: String, err: String, note: String = "", prompt: String = "") {
         removePending()
         if (kind == "image") lastImageGen = out != null
         if (out == null) {
@@ -1496,7 +1518,10 @@ class MainActivity : Activity() {
             return
         }
         val uri = saveMedia(out, kind)
-        if (kind == "image") saveGenerated(out)
+        if (kind == "image") {
+            val gf = saveGenerated(out)
+            if (gf != null && prompt.isNotBlank()) AssistantService.engine?.addGeneratedImage(prompt, gf.name)
+        }
         chatList.addView(mediaView(out, kind, uri), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8); bottomMargin = dp(8) })
         if (note.isNotBlank()) chatList.addView(TextView(this).apply {
             text = note; textSize = 12.5f; setTextColor(Color.parseColor("#E5C06A")); setPadding(0, 0, 0, dp(6))
@@ -3542,7 +3567,7 @@ class MainActivity : Activity() {
         val sb = StringBuilder()
         for (c in all) {
             sb.append(c.title).append("\n").append(df.format(java.util.Date(c.time))).append("\n\n")
-            sb.append(c.log.replace(Regex("\u2060IMG:[^\u2060]*\u2060"), "[image]").replace("\u2063", " | ").trim())
+            sb.append(c.log.replace(Regex("\u2060IMG:[^\u2060]*\u2060"), "[image]").replace(Regex("\u2060GEN:[^\u2060]*\u2060"), "[image]").replace("\u2063", " | ").trim())
             sb.append("\n\n----------\n\n")
         }
         if (Build.VERSION.SDK_INT >= 29) {

@@ -167,6 +167,14 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
     private fun mode(m: Int) { for (l in listeners) l.onMode(m) }
     private fun level(v: Float) { for (l in listeners) l.onLevel(v) }
     // chat history mein isi chat ki entry badhao (naya chat na ho to usi mein judta hai)
+    // Banai gayi photo ko chat ki file mein likho, taaki chat dobara kholne par wo gaayab na ho
+    fun addGeneratedImage(prompt: String, fileName: String) {
+        full.append("\nTum: ").append(prompt.replace('\n', ' ').trim())
+        full.append("\nAI: \u2060GEN:").append(fileName).append("\u2060")
+        if (full.length > 300000) full.delete(0, full.length - 250000)
+        persist()
+    }
+
     fun persist() {
         try {
             val txt = full.toString()
