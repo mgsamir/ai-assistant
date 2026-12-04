@@ -895,7 +895,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
         base += "\n\n" + SELF_ABOUT
         if (learn) base += "\n\nGUIDED LEARNING MODE is ON. Act like a patient teacher: teach step by step in small easy steps, use simple examples from daily life in India, give only one step at a time (3 to 5 sentences), then ask the user one short question to check understanding or ask if he wants the next step. Do not dump the whole answer at once. This overrides the rule to give complete long answers."
         if (historySummary.isNotBlank()) base += "\n\nCondensed summary of earlier parts of this same conversation (older than what's shown below, kept so context isn't lost in a long chat):$historySummary"
-        val chatNotes = try { ChatMemory.get(prefs, Chats.cur(prefs)) } catch (e: Exception) { "" }
+        val chatNotes = try { if (ChatMemory.enabled(prefs)) ChatMemory.get(prefs, Chats.cur(prefs)) else "" } catch (e: Exception) { "" }
         if (chatNotes.isNotBlank()) base += "\n\nNotes from THIS chat only (other chats never see these):$chatNotes"
         val learnedNotes = try { KnowledgeLibrary.relevant(app, lastQuery) } catch (e: Exception) { "" }
         if (learnedNotes.isNotBlank()) base += "\n\n--- BEGIN REFERENCE DATA: notes the assistant learned by itself from public sources " +
@@ -1253,7 +1253,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             while (history.size > 12) condenseAndDrop(history.removeAt(0))
             // Miss Minutes: is chat ki apni memory mein ek chhota note. Dusri chats ko ye nahi dikhta.
             try {
-                if (q.isNotBlank()) {
+                if (q.isNotBlank() && ChatMemory.enabled(prefs)) {
                     persist() // pehli baat-cheet par chat id bana do, taaki note sahi chat se judey
                     ChatMemory.add(prefs, Chats.cur(prefs), "He asked: ${q.take(200)} | I answered: ${r.text.take(200)}")
                 }

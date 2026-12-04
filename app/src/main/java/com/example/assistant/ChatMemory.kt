@@ -21,6 +21,13 @@ object ChatMemory {
         return (existing + "\n- " + clean).trim().takeLast(MAX_CHARS)
     }
 
+    /** "Use chat memory" switch. On by default; when off, no notes are added or sent to the model. */
+    fun enabled(p: SharedPreferences): Boolean = p.getBoolean("chat_memory_on", true)
+
+    fun setEnabled(p: SharedPreferences, on: Boolean) {
+        p.edit().putBoolean("chat_memory_on", on).apply()
+    }
+
     @Synchronized
     fun get(p: SharedPreferences, chatId: String): String =
         if (chatId.isEmpty()) "" else p.getString(key(chatId), "") ?: ""
