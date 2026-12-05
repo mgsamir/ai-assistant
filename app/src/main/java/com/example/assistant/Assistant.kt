@@ -1400,6 +1400,15 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                     postG(g) { deliver(rU, q, true) }
                     return@thread
                 }
+                // "plan karo / step by step" jaise kaam: plan-and-execute loop (sirf free models)
+                if (att == null && PlanExecute.wants(q)) {
+                    val outP = try { PlanExecute.run(prefs, q) } catch (e: Exception) { null }
+                    if (outP != null) {
+                        val repP = parseReply(outP)
+                        postG(g) { deliver(repP, q, true) }
+                        return@thread
+                    }
+                }
                 val codeQ = Regex("(?i)\\b(code|coding|program|script|function|bug|error|kotlin|java|python|html|css|javascript|sql|api|app banao|website banao)\\b|कोड|प्रोग्राम").containsMatchIn(q)
                 // live sawaal + Brave ki key ho to pehle Brave search (model ka intezaar nahi), jawab wahi se
                 // phone ke kaam (message, call, gmail, alarm, app kholna...) internet mein nahi jaate
