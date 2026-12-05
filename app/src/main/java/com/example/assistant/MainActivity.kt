@@ -829,6 +829,78 @@ class MainActivity : Activity() {
     }
 
     // ---- purani baat-cheet ka sangrah: Branch in new chat aur Chat history ----
+    // 3 dots wala chat menu (ChatGPT jaisa): share, pin, find, delete + jo features abhi nahi bane unke "Coming soon"
+    private fun showChatMenu(anchor: View) {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val id = Chats.cur(p)
+        val saved = Chats.get(p, id)
+        val log = AssistantService.engine?.log?.toString().orEmpty()
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        fun item(kind: Int, label: String, color: String = "#E8EAED", onClick: () -> Unit): LinearLayout =
+            LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(18), dp(14), dp(18), dp(14))
+                addView(IconView(this@MainActivity).apply { this.kind = kind; tint = Color.parseColor(color) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+                addView(TextView(this@MainActivity).apply { text = label; textSize = 16f; setTextColor(Color.parseColor(color)) },
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(18) })
+                setOnClickListener { dlg.dismiss(); onClick() }
+            }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+            background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+        }
+        card.addView(TextView(this).apply {
+            text = saved?.title?.takeIf { it.isNotBlank() } ?: "New chat"
+            textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(18), dp(10), dp(18), dp(10))
+        })
+        card.addView(item(10, "Share") {
+            if (log.isBlank()) Toast.makeText(this, "Nothing to share yet", Toast.LENGTH_SHORT).show()
+            else startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log), null))
+        })
+        val pinned = saved?.pin == true
+        card.addView(item(7, if (pinned) "Unpin" else "Pin") {
+            if (id.isEmpty()) Toast.makeText(this, "Send a message first", Toast.LENGTH_SHORT).show()
+            else { Chats.setPin(p, id, !pinned); Toast.makeText(this, if (pinned) "Unpinned" else "Pinned", Toast.LENGTH_SHORT).show() }
+        })
+        card.addView(item(35, "Lock chat") { showComingSoon("Lock chat", "Lock this chat behind your phone lock. This feature is coming soon.") })
+        card.addView(item(41, "Add to project") { showComingSoon("Add to project", "Put this chat inside a project. This feature is coming soon.") })
+        card.addView(item(41, "Plugins") { showComingSoon("Plugins", "Add extra abilities to the assistant. This feature is coming soon.") })
+        card.addView(item(33, "Uploaded files") { showComingSoon("Uploaded files", "See the files you shared in this chat. This feature is coming soon.") })
+        card.addView(item(31, "Find in chat") {
+            val et = EditText(this).apply { hint = "Find in this chat"; setSingleLine(true) }
+            android.app.AlertDialog.Builder(this).setTitle("Find in chat").setView(et)
+                .setPositiveButton("Find") { _, _ ->
+                    val q = et.text.toString().trim()
+                    val hits = if (q.isEmpty()) emptyList() else log.lines().filter { it.contains(q, true) }
+                    val msg = if (hits.isEmpty()) "No matches for \"$q\"."
+                        else "${hits.size} match(es):\n\n" + hits.take(20).joinToString("\n\n") { it.take(200) }
+                    android.app.AlertDialog.Builder(this).setTitle("Results").setMessage(msg).setPositiveButton("Close", null).show()
+                }.setNegativeButton("Cancel", null).show()
+        })
+        card.addView(item(20, "Archive") { showComingSoon("Archive", "Hide old chats without deleting them. This feature is coming soon.") })
+        card.addView(item(30, "Delete", "#FF6B6B") {
+            android.app.AlertDialog.Builder(this).setTitle("Delete this chat?").setMessage(saved?.title ?: "New chat")
+                .setPositiveButton("Delete") { _, _ ->
+                    if (id.isNotEmpty()) Chats.delete(p, id)
+                    newChat()
+                    Toast.makeText(this, "Chat deleted", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Keep", null).show()
+        })
+        dlg.setContentView(card)
+        dlg.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setLayout(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.TOP or Gravity.END)
+            attributes = attributes.apply { x = dp(12); y = dp(60) }
+            setDimAmount(0.25f)
+        }
+        dlg.show()
+    }
+
     // naya chat shuru: purana chat history mein pehle se save hai
     private fun newChat() {
         aurora?.stopNow()
@@ -4206,6 +4278,11 @@ class MainActivity : Activity() {
         header.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(12) })
         header.addView(IconView(this).apply { kind = 43; tint = Color.parseColor("#B0B0B8"); setOnClickListener { showModelMenu() } }, LinearLayout.LayoutParams(dp(30), dp(30)))
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        // pencil = naya chat, 3 dots = chat ka menu
+        header.addView(icon(1, 40) { newChat() }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val chatMore: IconView = icon(9, 40) { }
+        chatMore.setOnClickListener { showChatMenu(chatMore) }
+        header.addView(chatMore, LinearLayout.LayoutParams(dp(40), dp(40)))
         // profile gol: photo ho to photo, warna "S"; dabane par sirf gallery se photo chunna (camera nahi)
         val avatarTxt = TextView(this).apply {
             text = "S"
