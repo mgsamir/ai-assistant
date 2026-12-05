@@ -144,4 +144,19 @@ object RepoTools {
         val commitSha = JSONObject(resp).optJSONObject("commit")?.optString("sha") ?: ""
         return GitHub.FileResult(true, "Saved \"$path\" to $full ($br).", sha = commitSha)
     }
+
+    /** Default branch se file hatata hai (user ki permission ke baad hi CodeAgent ise chalata hai). */
+    fun deleteFile(p: SharedPreferences, repo: String, path: String, message: String): GitHub.FileResult {
+        val t = token(p)
+        if (t.isEmpty()) return GitHub.FileResult(false, "Add a GitHub token in Settings first.")
+        val full = fullName(t, repo) ?: return GitHub.FileResult(false, "Repo name is missing.")
+        val br = defaultBranch(t, full)
+        val (c0, b0) = api("/repos/$full/contents/${encPath(path)}?ref=$br", t)
+        if (c0 != 200) return GitHub.FileResult(false, "File not found: $path")
+        val sha = JSONObject(b0).optString("sha")
+        val body = JSONObject().put("message", message.ifBlank { "Delete $path" }).put("sha", sha).put("branch", br)
+        val (code, resp) = api("/repos/$full/contents/${encPath(path)}", t, "DELETE", body)
+        if (code !in 200..200) return GitHub.FileResult(false, "Delete failed ($code): " + resp.take(200))
+        return GitHub.FileResult(true, "Deleted \"$path\" from $full ($br).")
+    }
 }

@@ -2262,7 +2262,7 @@ class MainActivity : Activity() {
                 setPadding(dp(14), dp(12), dp(14), dp(12))
             }
             card.addView(TextView(this).apply {
-                text = "Allow edit to $path?"; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.MONOSPACE
+                text = path; textSize = 14f; setTextColor(Color.WHITE)
             })
             val row = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(10), 0, 0) }
             fun btn(label: String, bg: String, fg: String, allow: Boolean) = TextView(this).apply {

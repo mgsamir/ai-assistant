@@ -8,7 +8,7 @@ import java.net.URL
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-/** Code screen ka agent: free Gemini model + user ka GitHub repo (read / search / edit on assistant-edits branch). */
+/** Code screen ka agent: free Gemini model + GitHub repos (padhna, badalna, naya repo banana). */
 object CodeAgent {
 
     /** Permission modes, jaise Claude Code mein: Accept edits / Ask before edits / Plan. */
@@ -22,26 +22,31 @@ object CodeAgent {
 
     class Result(val text: String, val error: String?)
 
-    /** Ek baatcheet ka yaad: Gemini ke contents. Naya chat = naya session. */
+    /** Ek baatcheet ka yaad: Gemini ke contents aur kaun si file model ne padhi hai. Naya chat = naya session. */
     class Session {
         val contents = JSONArray()
+        val readFiles = HashSet<String>()
         @Volatile var stopped = false
     }
 
     private val MODELS = listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite")
     private const val MAX_ROUNDS = 12
 
-    private const val SYSTEM = """You are a coding agent for the user's own Android app repo mgsamir/ai-assistant (Kotlin, in app/src/main/java/com/example/assistant/).
-Work like a careful senior developer:
-- To find code use repo_search_code or repo_list_files. Never guess file paths.
-- Before changing a file, read it with repo_read_file, then make the change.
-- To save a change, call repo_write_file with the COMPLETE new file content (never partial snippets). Keep everything else in the file exactly the same.
-- You can list the user's repos (repo_list_repos), create a new repo (repo_create), and work in any of his repos using the "repo" argument ("owner/name" or just the name).
-- When "repo" is empty or is "mgsamir/ai-assistant", it is the user's assistant app: changes are saved on the "assistant-edits" branch, never on main, and he merges them himself.
-- For any other repo, files are saved directly on that repo's default branch, so say clearly what you saved there.
-- You cannot run other projects. For a new project you can write all its files; a GitHub Actions workflow file (.github/workflows/*.yml) you write will run on GitHub by itself.
-- Explain the change briefly: which file, what changed and why. Show only short code snippets in your reply.
-- Reply in the same language the user wrote in (Hinglish if he writes Hinglish). Keep replies short and clear."""
+    private const val SYSTEM = """You are a careful coding agent working in the user's GitHub repos (Kotlin Android app mgsamir/ai-assistant, and any other repos he asks for).
+How you work:
+- Understand the request first. For a bigger task, say a short plan in one or two lines, then do it.
+- To find code use repo_search_code or repo_list_files. Never guess file paths or code you have not read.
+- Before changing an existing file, read it with repo_read_file. Then save the COMPLETE new file content with repo_write_file.
+- Make the smallest change that does the job. Do not rewrite, reformat or rename code you were not asked to touch.
+- After an important change, read the file back once to check it.
+- Never delete a file or remove a big part of code on your own. Use repo_delete_file or a big removal only when the user asked for it; the app will ask him to allow it, and if he says no, stop and tell him.
+- If you are not sure what a line does, read more code instead of guessing.
+Repos:
+- You can list the user's repos (repo_list_repos), create a new repo (repo_create), and work in any of his repos with the "repo" argument ("owner/name" or just the name).
+- When "repo" is empty or "mgsamir/ai-assistant", it is the assistant app: changes go to the "assistant-edits" branch, never main; he merges them himself.
+- For any other repo, changes go directly to that repo's default branch, so say clearly what you saved there.
+- You cannot run other projects. For a new project you can write all its files. A GitHub Actions workflow file (.github/workflows/*.yml) you write runs on GitHub by itself.
+Replies: say which files changed and why in a few short lines. Show only short code snippets. Reply in the same language the user wrote in (Hinglish if he writes Hinglish)."""
 
     private const val PLAN_NOTE = """
 
@@ -67,20 +72,25 @@ PLAN MODE IS ON: do not change any file. Read and search the code, then reply wi
                     .put("name", str("Repo name, for example my-game"))
                     .put("description", str("Short description"))
                     .put("private", JSONObject().put("type", "BOOLEAN").put("description", "true for a private repo")), listOf("name"))))
-            list.add(JSONObject().put("name", "repo_write_file").put("description", "Save the full new content of one file in a repo.")
+            list.add(JSONObject().put("name", "repo_write_file").put("description", "Save the full new content of one file in a repo. For an existing file, read it first with repo_read_file.")
                 .put("parameters", obj(JSONObject()
                     .put("path", str("Exact file path"))
                     .put("content", str("The COMPLETE new file content"))
                     .put("message", str("Short commit message"))
-                    .put("repo", repoArg), listOf("path", "content", "message")))
-            )
+                    .put("repo", repoArg), listOf("path", "content", "message"))))
+            list.add(JSONObject().put("name", "repo_delete_file").put("description", "Delete one file from a repo. The user must allow it first. Use only when he asked for the deletion.")
+                .put("parameters", obj(JSONObject()
+                    .put("path", str("Exact file path"))
+                    .put("message", str("Short commit message"))
+                    .put("repo", repoArg), listOf("path", "message"))))
         }
         return JSONArray().put(JSONObject().put("functionDeclarations", JSONArray(list)))
     }
 
     /**
      * Ek poori baat. onStep har step par turant bulaya jaata hai (background thread se).
-     * approve(path) "Ask before edits" mode mein har file save se pehle user ka Allow / Deny leta hai.
+     * approve(message) user se poochta hai: Ask before edits mode mein har save, aur delete / bade hisse ka hatna hamesha.
+     * Ye UI thread par Allow / Deny card dikhata hai aur jawab ka wait karta hai.
      */
     fun run(session: Session, prefs: SharedPreferences, key: String, prompt: String, mode: Int,
             approve: (String) -> Boolean, onStep: (Step) -> Unit): Result {
@@ -118,7 +128,9 @@ PLAN MODE IS ON: do not change any file. Read and search the code, then reply wi
             for (c in calls) {
                 val name = c.optString("name")
                 val args = c.optJSONObject("args") ?: JSONObject()
-                val out = execute(prefs, name, args, mode, approve, onStep)
+                // ek tool ki galti poore Code screen ko na tode: error ko model ko wapas bhejte hain
+                val out = try { execute(session, prefs, name, args, mode, approve, onStep) }
+                    catch (e: Exception) { "Tool error: " + (e.message ?: e.javaClass.simpleName) }
                 responses.put(JSONObject().put("functionResponse", JSONObject().put("name", name).put("response", JSONObject().put("result", out))))
             }
             session.contents.put(JSONObject().put("role", "user").put("parts", responses))
@@ -132,7 +144,10 @@ PLAN MODE IS ON: do not change any file. Read and search the code, then reply wi
         return r.isEmpty() || r == "ai-assistant" || r == "mgsamir/ai-assistant"
     }
 
-    private fun execute(prefs: SharedPreferences, name: String, args: JSONObject, mode: Int,
+    private fun readOne(prefs: SharedPreferences, repo: String, path: String): GitHub.FileResult =
+        if (isAppRepo(repo)) GitHub.readFile(prefs, path) else RepoTools.readFile(prefs, repo, path)
+
+    private fun execute(session: Session, prefs: SharedPreferences, name: String, args: JSONObject, mode: Int,
                         approve: (String) -> Boolean, onStep: (Step) -> Unit): String {
         val repo = args.optString("repo").trim()
         val label = if (isAppRepo(repo)) "" else "$repo: "
@@ -143,6 +158,7 @@ PLAN MODE IS ON: do not change any file. Read and search the code, then reply wi
                 r.text.take(12000)
             }
             "repo_create" -> {
+                if (mode == PLAN) return "Plan mode is on, so the repo was not created."
                 val n = args.optString("name")
                 val r = RepoTools.create(prefs, n, args.optString("description"), args.optBoolean("private", false))
                 onStep(Step("Create", n, if (r.ok) "Repo created" else r.text, ok = r.ok))
@@ -161,7 +177,8 @@ PLAN MODE IS ON: do not change any file. Read and search the code, then reply wi
             }
             "repo_read_file" -> {
                 val path = args.optString("path")
-                val r = if (isAppRepo(repo)) GitHub.readFile(prefs, path) else RepoTools.readFile(prefs, repo, path)
+                val r = readOne(prefs, repo, path)
+                if (r.ok) session.readFiles.add(keyOf(repo, path))
                 onStep(Step("Read", label + path, if (r.ok) "${r.text.lines().size} lines" else r.text, ok = r.ok))
                 r.text.take(20000)
             }
@@ -169,20 +186,56 @@ PLAN MODE IS ON: do not change any file. Read and search the code, then reply wi
                 val path = args.optString("path")
                 val content = args.optString("content")
                 if (mode == PLAN) return "Plan mode is on, so the file was not changed."
-                if (mode == ASK && !approve(path)) {
-                    onStep(Step("Edit", label + path, "Denied by you", ok = false))
-                    return "The user denied this edit. Do not retry it without asking."
+                val old = readOne(prefs, repo, path)
+                var detail = ""
+                var mustAsk = false
+                if (old.ok) {
+                    // file pehle se hai: pehle padhni zaroori hai, warna purana code gayab ho sakta hai
+                    if (keyOf(repo, path) !in session.readFiles) {
+                        return "This file already exists and was not read in this chat. Call repo_read_file on it first, then write the full new content."
+                    }
+                    val newSet = content.lines().toHashSet()
+                    val removed = old.text.lines().count { it !in newSet }
+                    val oldCount = old.text.lines().size
+                    if (removed > 5 && removed > oldCount * 0.3) {
+                        mustAsk = true
+                        detail = "Removes $removed lines"
+                    }
                 }
                 val msg = args.optString("message", "Code change")
+                if (mode == ASK || mustAsk) {
+                    val question = if (mustAsk) "Allow a big change to $label$path? It removes $detail." else "Allow edit to $label$path?"
+                    if (!approve(question)) {
+                        onStep(Step("Edit", label + path, "Denied by you", ok = false))
+                        return "The user denied this edit. Do not retry it without asking."
+                    }
+                }
                 val r = if (isAppRepo(repo)) GitHub.writeFile(prefs, path, content, msg) else RepoTools.writeFile(prefs, repo, path, content, msg)
-                onStep(Step("Edit", label + path, if (r.ok) (if (isAppRepo(repo)) "Saved on assistant-edits" else "Saved on the default branch") else r.text, code = content, ok = r.ok))
+                if (r.ok) session.readFiles.add(keyOf(repo, path))
+                val okText = if (isAppRepo(repo)) "Saved on assistant-edits" else "Saved on the default branch"
+                onStep(Step("Edit", label + path, if (r.ok) (if (detail.isNotEmpty()) "$okText. $detail" else okText) else r.text, code = content, ok = r.ok))
                 if (r.ok) r.text else "Save failed: " + r.text
+            }
+            "repo_delete_file" -> {
+                val path = args.optString("path")
+                if (mode == PLAN) return "Plan mode is on, so the file was not deleted."
+                // delete hamesha user ki permission se hoga, kisi bhi mode mein
+                if (!approve("Allow DELETE of $label$path? This cannot be undone from the app.")) {
+                    onStep(Step("Delete", label + path, "Denied by you", ok = false))
+                    return "The user denied the deletion. Do not delete it."
+                }
+                val msg = args.optString("message", "Delete $path")
+                val r = if (isAppRepo(repo)) GitHub.deleteFile(prefs, path, msg) else RepoTools.deleteFile(prefs, repo, path, msg)
+                onStep(Step("Delete", label + path, if (r.ok) "Deleted" else r.text, ok = r.ok))
+                if (r.ok) r.text else "Delete failed: " + r.text
             }
             else -> "Unknown tool: $name"
         }
     }
 
-    /** Ask-before-edits ke liye: UI par Allow / Deny poochta hai, 2 minute mein jawab na aaye to Deny. */
+    private fun keyOf(repo: String, path: String): String = (if (isAppRepo(repo)) "app" else repo.trim()) + "|" + path.trim()
+
+    /** Ask-before-edits / delete ke liye: UI par Allow / Deny poochta hai, 2 minute mein jawab na aaye to Deny. */
     fun waitForApproval(post: (CompletableFuture<Boolean>) -> Unit): Boolean {
         val f = CompletableFuture<Boolean>()
         post(f)
