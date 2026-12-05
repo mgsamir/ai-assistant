@@ -82,6 +82,7 @@ class IconView(ctx: Context) : View(ctx) {
             42 -> { c.drawLine(5f, 12.5f, 10f, 17.5f, p); c.drawLine(10f, 17.5f, 19f, 7f, p) }
             43 -> { c.drawLine(6f, 9f, 12f, 15f, p); c.drawLine(12f, 15f, 18f, 9f, p) }
             44 -> { c.drawLine(6f, 15f, 12f, 9f, p); c.drawLine(12f, 9f, 18f, 15f, p) }
+            93 -> { c.drawLine(4f, 20f, 8f, 16f); c.drawLine(8f, 16f, 17f, 7f); c.drawLine(17f, 7f, 19f, 9f); c.drawLine(19f, 9f, 10f, 18f); c.drawLine(10f, 18f, 8f, 16f) }
             92 -> { c.drawLine(8f, 6f, 3f, 12f, p); c.drawLine(3f, 12f, 8f, 18f, p); c.drawLine(16f, 6f, 21f, 12f, p); c.drawLine(21f, 12f, 16f, 18f, p); c.drawLine(13.5f, 5f, 10.5f, 19f, p) }
             90 -> { c.drawLine(4f, 7f, 20f, 7f, p); c.drawCircle(9f, 7f, 2.2f, p); c.drawLine(4f, 12f, 20f, 12f, p); c.drawCircle(15f, 12f, 2.2f, p); c.drawLine(4f, 17f, 20f, 17f, p); c.drawCircle(7f, 17f, 2.2f, p) }
             41 -> { c.drawLine(5f, 6f, 19f, 6f, p); c.drawLine(12f, 6f, 12f, 19f, p); c.drawLine(9f, 19f, 15f, 19f, p) }
@@ -2218,6 +2219,9 @@ class MainActivity : Activity() {
 
     private fun showCodeScreen() {
         val dlg = fullDlg()
+        // keyboard khulne par poori screen chhoti ho, taaki text box upar rahe
+        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        if (Build.VERSION.SDK_INT >= 30) dlg.window?.setDecorFitsSystemWindows(true)
         val sp = getSharedPreferences("p", Context.MODE_PRIVATE)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
 
@@ -2252,11 +2256,12 @@ class MainActivity : Activity() {
         header.addView(TextView(this).apply { text = "Code"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
         fun newChat() {
-            if (codeBusy) return
+            if (codeBusy) { Toast.makeText(this, "Wait until the current task finishes", Toast.LENGTH_SHORT).show(); return }
             codeSession = CodeAgent.Session()
             list.removeAllViews(); intro()
+            Toast.makeText(this, "New chat started", Toast.LENGTH_SHORT).show()
         }
-        val newBtn = icon(1, 40) { newChat() }
+        val newBtn = icon(93, 40) { newChat() }
         newBtn.background = oval("#1A1A1A")
         header.addView(newBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(16); bottomMargin = dp(10) })
         root.addView(header, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
@@ -2266,12 +2271,19 @@ class MainActivity : Activity() {
             text = CodeAgent.modeName(codeMode) + "  ▾"; textSize = 13f; setTextColor(Color.parseColor("#C8C8CC"))
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(Color.parseColor("#1A1A1A")); setStroke(dp(1), Color.parseColor("#2A2A2A")) }
-            setOnClickListener {
-                if (!codeBusy) {
-                    codeMode = (codeMode + 1) % 3
-                    text = CodeAgent.modeName(codeMode) + "  ▾"
-                }
+        }
+        modeChip.setOnClickListener {
+            if (codeBusy) return@setOnClickListener
+            val pm = android.widget.PopupMenu(this, modeChip)
+            listOf(CodeAgent.ACCEPT, CodeAgent.ASK, CodeAgent.PLAN).forEach { m ->
+                pm.menu.add(0, m, m, (if (m == codeMode) "\u2713  " else "     ") + CodeAgent.modeName(m))
             }
+            pm.setOnMenuItemClickListener { item ->
+                codeMode = item.itemId
+                modeChip.text = CodeAgent.modeName(codeMode) + "  \u25BE"
+                true
+            }
+            pm.show()
         }
 
         val input = EditText(this).apply {
