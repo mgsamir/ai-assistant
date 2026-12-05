@@ -893,6 +893,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
         val mem = if (personal) loadMem() else emptyList()
         val now = java.text.SimpleDateFormat("EEEE, d MMMM yyyy, h:mm a", Locale.ENGLISH).format(java.util.Date())
         var base = PERSONA + "\n\nCurrent date and time on the user's phone: " + now
+        base += Projects.contextFor(prefs, Chats.cur(prefs))
         val apps = installedApps()
         if (apps.isNotEmpty()) base += "\n\nApps installed on the user's phone right now (${apps.size}): " +
             apps.take(250).joinToString(", ") { it.first } +

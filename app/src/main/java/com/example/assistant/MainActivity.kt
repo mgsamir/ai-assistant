@@ -866,7 +866,7 @@ class MainActivity : Activity() {
             else { Chats.setPin(p, id, !pinned); Toast.makeText(this, if (pinned) "Unpinned" else "Pinned", Toast.LENGTH_SHORT).show() }
         })
         card.addView(item(35, "Lock chat") { showComingSoon("Lock chat", "Lock this chat behind your phone lock. This feature is coming soon.") })
-        card.addView(item(41, "Add to project") { showComingSoon("Add to project", "Put this chat inside a project. This feature is coming soon.") })
+        card.addView(item(41, "Add to project") { pickProjectForChat(p, id) })
         card.addView(item(41, "Plugins") { showComingSoon("Plugins", "Add extra abilities to the assistant. This feature is coming soon.") })
         card.addView(item(33, "Uploaded files") { showComingSoon("Uploaded files", "See the files you shared in this chat. This feature is coming soon.") })
         card.addView(item(31, "Find in chat") {
@@ -1807,6 +1807,261 @@ class MainActivity : Activity() {
         return dm.heightPixels
     }
 
+    // ---- Projects: list, ek project ka screen (Chats / Sources tabs), project ka 3-dot menu ----
+    private fun cardRow(kind: Int, tint: String, label: String, value: String = "", onClick: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(14), dp(14))
+            addView(IconView(this@MainActivity).apply { this.kind = kind; this.tint = Color.parseColor(tint) }, LinearLayout.LayoutParams(dp(26), dp(26)))
+            addView(TextView(this@MainActivity).apply { text = label; textSize = 16f; setTextColor(Color.WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+            if (value.isNotEmpty()) addView(TextView(this@MainActivity).apply { text = value; textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")) })
+            addView(TextView(this@MainActivity).apply { text = "›"; textSize = 22f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(dp(8), 0, 0, 0) })
+            setOnClickListener { onClick() }
+        }
+
+    private fun cardOf(vararg rows: View): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+        rows.forEachIndexed { i, r ->
+            addView(r)
+            if (i < rows.lastIndex) addView(View(this@MainActivity).apply { setBackgroundColor(Color.parseColor("#3C3C42")) },
+                LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(58) })
+        }
+    }
+
+    private fun cardGroup(content: LinearLayout, v: View) = content.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+
+    private fun hintText(t: String): TextView = TextView(this).apply {
+        text = t; textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(dp(6), dp(8), dp(6), dp(8)); setLineSpacing(0f, 1.3f)
+    }
+
+    private fun popItem(dlg: android.app.Dialog, kind: Int, label: String, color: String = "#E8EAED", onClick: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            addView(IconView(this@MainActivity).apply { this.kind = kind; this.tint = Color.parseColor(color) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(TextView(this@MainActivity).apply { text = label; textSize = 16f; setTextColor(Color.parseColor(color)) },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(18) })
+            setOnClickListener { dlg.dismiss(); onClick() }
+        }
+
+    private fun popCard(dlg: android.app.Dialog, card: View) {
+        dlg.setContentView(card)
+        dlg.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setLayout(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.TOP or Gravity.END)
+            attributes = attributes.apply { x = dp(12); y = dp(60) }
+            setDimAmount(0.25f)
+        }
+        dlg.show()
+    }
+
+    private fun promptProjectName(title: String, current: String = "", onOk: (String) -> Unit) {
+        val et = EditText(this).apply { hint = "Project name"; setText(current); setSingleLine(true); setPadding(dp(20), dp(12), dp(20), dp(12)) }
+        android.app.AlertDialog.Builder(this).setTitle(title).setView(et)
+            .setPositiveButton("Save") { _, _ -> val n = et.text.toString().trim(); if (n.isNotEmpty()) onOk(n) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun editInstructions(id: String, onChange: () -> Unit) {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val cur = Projects.get(p, id) ?: return
+        val et = EditText(this).apply {
+            hint = "How should the assistant behave in this project?"; setText(cur.instructions)
+            minLines = 4; gravity = Gravity.TOP or Gravity.START; setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Edit instructions").setView(et)
+            .setPositiveButton("Save") { _, _ ->
+                Projects.get(p, id)?.let { Projects.update(p, it.copy(instructions = et.text.toString().trim().take(3000))) }
+                onChange()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun addSource(id: String, onChange: () -> Unit) {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val nameEt = EditText(this).apply { hint = "Name (for example: Notes)"; setSingleLine(true) }
+        val textEt = EditText(this).apply { hint = "Paste the text here"; minLines = 4; gravity = Gravity.TOP or Gravity.START }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0); addView(nameEt); addView(textEt) }
+        android.app.AlertDialog.Builder(this).setTitle("Add source").setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val t = textEt.text.toString().trim()
+                val cur = Projects.get(p, id) ?: return@setPositiveButton
+                if (t.isNotEmpty()) {
+                    val n = nameEt.text.toString().trim().ifEmpty { "Source" }.take(60)
+                    Projects.update(p, cur.copy(sources = cur.sources + Projects.Src(n, t.take(20000))))
+                    onChange()
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun showProjectMenu(id: String, closeAll: () -> Unit, onChange: () -> Unit, onAddSource: () -> Unit) {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val pr = Projects.get(p, id) ?: return
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+            background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+        }
+        card.addView(TextView(this).apply {
+            text = pr.name; textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(18), dp(10), dp(18), dp(10))
+        })
+        card.addView(popItem(dlg, 1, "New project chat") {
+            closeAll(); Projects.setPending(p, id); newChat()
+            Toast.makeText(this, "This chat will be saved in the project", Toast.LENGTH_SHORT).show()
+        })
+        card.addView(popItem(dlg, 7, if (pr.pin) "Unpin project" else "Pin project") { Projects.update(p, pr.copy(pin = !pr.pin)); onChange() })
+        card.addView(popItem(dlg, 10, "Share project") {
+            val txt = buildString {
+                append(pr.name)
+                if (pr.instructions.isNotBlank()) append("\n\nInstructions:\n").append(pr.instructions)
+                pr.sources.forEach { append("\n\n").append(it.name).append(":\n").append(it.text) }
+            }
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, txt), null))
+        })
+        card.addView(popItem(dlg, 41, "Edit project") {
+            promptProjectName("Edit project", pr.name) { n ->
+                val cur = Projects.get(p, id) ?: return@promptProjectName
+                Projects.update(p, cur.copy(name = n)); onChange()
+            }
+        })
+        card.addView(popItem(dlg, 90, "Edit instructions") { editInstructions(id, onChange) })
+        card.addView(popItem(dlg, 35, "Add source") { onAddSource() })
+        card.addView(popItem(dlg, 20, "Delete project", "#FF6B6B") {
+            android.app.AlertDialog.Builder(this).setTitle("Delete project?")
+                .setMessage(pr.name + "\n\nChats inside stay in your chat history.")
+                .setPositiveButton("Delete") { _, _ -> Projects.delete(p, id); closeAll(); Toast.makeText(this, "Project deleted", Toast.LENGTH_SHORT).show() }
+                .setNegativeButton("Keep", null).show()
+        })
+        popCard(dlg, card)
+    }
+
+    private fun pickProjectForChat(p: SharedPreferences, chatId: String) {
+        val list = Projects.all(p)
+        val names = (list.map { it.name } + "+ New project").toTypedArray()
+        fun attach(pid: String) {
+            val name = Projects.get(p, pid)?.name ?: "project"
+            if (chatId.isEmpty()) {
+                Projects.setPending(p, pid)
+                Toast.makeText(this, "Will be added to $name after your first message", Toast.LENGTH_SHORT).show()
+            } else {
+                Projects.addChat(p, pid, chatId)
+                Toast.makeText(this, "Added to $name", Toast.LENGTH_SHORT).show()
+            }
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Add to project").setItems(names) { _, which ->
+            if (which < list.size) attach(list[which].id)
+            else promptProjectName("New project") { n -> attach(Projects.create(p, n).id) }
+        }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun showProjects() {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val dlg = fullDlg()
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30)) }
+        cardGroup(content, cardOf(cardRow(1, "#3B6EF5", "New project") {
+            promptProjectName("New project") { n -> val pr = Projects.create(p, n); dlg.dismiss(); showProject(pr.id) }
+        }))
+        val list = Projects.all(p)
+        if (list.isEmpty()) content.addView(hintText("No projects yet. Create one to group chats, instructions and notes."))
+        else cardGroup(content, cardOf(*list.map { pr ->
+            cardRow(41, if (pr.pin) "#F59E0B" else "#9AA0A6", pr.name, "${pr.chatIds.size} chats") { dlg.dismiss(); showProject(pr.id) }
+        }.toTypedArray()))
+        val sv = ScrollView(this); sv.addView(content)
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        val topBar = FrameLayout(this)
+        topBar.setBackgroundColor(Color.BLACK)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        topBar.addView(TextView(this).apply { text = "Projects"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
+        dlg.setContentView(root)
+        dlg.show()
+    }
+
+    private fun showProject(id: String) {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val dlg = fullDlg()
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30)) }
+        val title = TextView(this).apply { textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        var tab = "chats"
+        val closeAll: () -> Unit = { dlg.dismiss() }
+        lateinit var render: () -> Unit
+        render = {
+            content.removeAllViews()
+            val pr = Projects.get(p, id)
+            if (pr != null) {
+                title.text = pr.name
+                val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                fun tabBtn(key: String, label: String): TextView = TextView(this).apply {
+                    text = label; textSize = 15f
+                    setTextColor(Color.parseColor(if (tab == key) "#FFFFFF" else "#9AA0A6"))
+                    setPadding(dp(18), dp(10), dp(18), dp(10))
+                    background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor(if (tab == key) "#3C3C42" else "#00000000")) }
+                    setOnClickListener { tab = key; render() }
+                }
+                tabs.addView(tabBtn("chats", "Chats"))
+                tabs.addView(tabBtn("sources", "Sources"), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+                content.addView(tabs, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(14) })
+                if (tab == "chats") {
+                    cardGroup(content, cardOf(cardRow(1, "#3B6EF5", "New project chat") {
+                        closeAll(); Projects.setPending(p, id); newChat()
+                        Toast.makeText(this, "This chat will be saved in the project", Toast.LENGTH_SHORT).show()
+                    }))
+                    val chats = pr.chatIds.mapNotNull { Chats.get(p, it) }
+                    if (chats.isEmpty()) content.addView(hintText("No chats in this project yet."))
+                    else cardGroup(content, cardOf(*chats.map { o ->
+                        cardRow(26, "#9AA0A6", o.title) {
+                            val e = AssistantService.engine
+                            if (e != null) { Chats.setCur(p, o.id); e.loadChat(o.log); rebuildChat(o.log) }
+                            closeAll()
+                        }
+                    }.toTypedArray()))
+                } else {
+                    cardGroup(content, cardOf(cardRow(35, "#A78BFA", "Add source") { addSource(id) { render() } }))
+                    if (pr.sources.isEmpty()) content.addView(hintText("No sources yet. Add notes or text the assistant should use in this project."))
+                    else cardGroup(content, cardOf(*pr.sources.mapIndexed { i, s ->
+                        cardRow(20, "#9AA0A6", s.name) {
+                            android.app.AlertDialog.Builder(this).setTitle("Delete source?").setMessage(s.name)
+                                .setPositiveButton("Delete") { _, _ ->
+                                    Projects.get(p, id)?.let { cur -> Projects.update(p, cur.copy(sources = cur.sources.filterIndexed { j, _ -> j != i })) }
+                                    render()
+                                }
+                                .setNegativeButton("Keep", null).show()
+                        }
+                    }.toTypedArray()))
+                }
+            }
+        }
+        render()
+        val sv = ScrollView(this); sv.addView(content)
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        val topBar = FrameLayout(this)
+        topBar.setBackgroundColor(Color.BLACK)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        topBar.addView(title, FrameLayout.LayoutParams(dp(200), -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        val menuBtn = icon(9, 40) { showProjectMenu(id, closeAll, render, { addSource(id) { render() } }) }
+        menuBtn.background = oval("#1A1A1A")
+        topBar.addView(menuBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(16); bottomMargin = dp(10) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
+        dlg.setContentView(root)
+        dlg.show()
+    }
+
     // ---- jo feature abhi nahi bana, uski jagah saaf "Coming soon" page ----
     private fun showComingSoon(title: String, text: String) {
         val dlg = fullDlg()
@@ -1978,7 +2233,7 @@ class MainActivity : Activity() {
         col.addView(sideRow(13, "#E8EAED", "Images") { dlg.dismiss(); showImages() })
         col.addView(sideRow(41, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
         col.addView(sideRow(90, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
-        col.addView(sideRow(41, "#E8EAED", "Projects") { dlg.dismiss(); showComingSoon("Projects", "Group your chats, files and notes into projects. This feature is coming soon.") })
+        col.addView(sideRow(41, "#E8EAED", "Projects") { dlg.dismiss(); showProjects() })
         col.addView(sideRow(30, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
         col.addView(sideRow(30, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
 
@@ -1996,8 +2251,10 @@ class MainActivity : Activity() {
             }
             dlg.dismiss()
         }
-        if (pinned.isNotEmpty()) {
+        val pinnedProjects = Projects.all(sp).filter { it.pin }
+        if (pinned.isNotEmpty() || pinnedProjects.isNotEmpty()) {
             mid.addView(sideHeader("Pinned"))
+            pinnedProjects.forEach { pr -> mid.addView(sideRow(41, "#9AA0A6", pr.name) { dlg.dismiss(); showProject(pr.id) }) }
             pinned.take(5).forEach { mid.addView(chatRow(it)) }
         }
         mid.addView(sideHeader("Chats"))
