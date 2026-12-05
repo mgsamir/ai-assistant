@@ -996,62 +996,66 @@ class MainActivity : Activity() {
         return d
     }
 
+    // "See all chats" = Recents: upar back + title + filter, neeche New chat. Search bar nahi hai.
     private fun showChatHistory() {
         val sp = getSharedPreferences("p", Context.MODE_PRIVATE)
         val dlg = fullDlg()
         dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK); setPadding(dp(16), dp(48), dp(16), dp(16)) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK); setPadding(dp(16), dp(48), dp(16), dp(16)) }
+        var onlyPinned = false
         val top = FrameLayout(this)
         val back = icon(23, 40) { dlg.dismiss() }
         back.background = oval("#1A1A1A")
         top.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.CENTER_VERTICAL))
-        top.addView(TextView(this).apply { text = "Chat history"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        root.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
-        val search = EditText(this).apply {
-            hint = "Search chats"
-            setHintTextColor(Color.parseColor("#9A9AA2")); setTextColor(Color.WHITE); textSize = 16f
-            setSingleLine(true)
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(Color.parseColor("#141414")) }
-        }
-        root.addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(12) })
+        top.addView(TextView(this).apply { text = "Recents"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        val filterBtn = icon(44, 40) { }
+        filterBtn.background = oval("#1A1A1A")
+        top.addView(filterBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.CENTER_VERTICAL))
+        col.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // kab, kitna pehle: "2 days ago" jaisa
+        fun agoText(t: Long): String {
+            val m = (System.currentTimeMillis() - t) / 60000L
+            fun plural(n: Long, w: String) = "$n $w${if (n == 1L) "" else "s"} ago"
+            return when {
+                m < 1L -> "just now"
+                m < 60L -> plural(m, "minute")
+                m < 1440L -> plural(m / 60L, "hour")
+                m < 10080L -> plural(m / 1440L, "day")
+                else -> java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(t))
+            }
+        }
         lateinit var draw: () -> Unit
         draw = {
             list.removeAllViews()
-            val q = search.text.toString().trim()
-            val arr = Chats.all(sp).filter { q.isEmpty() || it.title.contains(q, true) || it.log.contains(q, true) }
+            val arr = Chats.all(sp).filter { !onlyPinned || it.pin }
             if (arr.isEmpty()) {
                 list.addView(TextView(this).apply {
-                    text = if (q.isEmpty()) "No chats yet" else "No chats found"
+                    text = if (onlyPinned) "No pinned chats" else "No chats yet"
                     textSize = 15f; setTextColor(Color.parseColor("#9A9AA2")); gravity = Gravity.CENTER; setPadding(0, dp(40), 0, 0)
                 })
             }
             for (o in arr) {
                 val row = LinearLayout(this).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(14), dp(14), dp(8), dp(14))
-                    background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.parseColor("#101010")) }
+                    setPadding(dp(4), dp(14), 0, dp(14))
+                    setOnClickListener {
+                        val e = AssistantService.engine
+                        if (e != null) {
+                            Chats.setCur(sp, o.id)
+                            e.loadChat(o.log)
+                            rebuildChat(o.log)
+                        }
+                        dlg.dismiss()
+                    }
                 }
                 val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 tx.addView(TextView(this).apply { text = o.title; textSize = 16f; setTextColor(Color.WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-                val date = java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(o.time))
                 tx.addView(TextView(this).apply {
-                    text = (if (o.pin) "Pinned \u00b7 " else "") + date
-                    textSize = 13f; setTextColor(Color.parseColor("#B0B0B8"))
+                    text = agoText(o.time) + (if (o.pin) "  \u00b7  Pinned" else "")
+                    textSize = 13f; setTextColor(Color.parseColor("#9A9AA2"))
+                    setPadding(0, dp(3), 0, 0)
                 })
-                // khoj ka match chat ke andar mile to uska ek tukda dikhao
-                if (q.isNotEmpty() && !o.title.contains(q, true)) {
-                    val at = o.log.indexOf(q, 0, true)
-                    if (at >= 0) {
-                        val snip = o.log.substring(maxOf(0, at - 24), minOf(o.log.length, at + q.length + 40)).replace(Regex("\\s+"), " ").trim()
-                        tx.addView(TextView(this).apply {
-                            text = "\u2026$snip\u2026"; textSize = 13f; setTextColor(Color.parseColor("#8F9BB3")); maxLines = 2
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                        })
-                    }
-                }
                 row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
                 val more = TextView(this).apply {
                     text = "\u22EE"; textSize = 22f; setTextColor(Color.parseColor("#C8C8CC")); setPadding(dp(14), dp(4), dp(14), dp(4))
@@ -1086,26 +1090,33 @@ class MainActivity : Activity() {
                     pm.show()
                 }
                 row.addView(more)
-                row.setOnClickListener {
-                    val e = AssistantService.engine
-                    if (e != null) {
-                        Chats.setCur(sp, o.id)
-                        e.loadChat(o.log)
-                        rebuildChat(o.log)
-                    }
-                    dlg.dismiss()
-                }
-                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                list.addView(row, LinearLayout.LayoutParams(-1, -2))
+                list.addView(View(this).apply { setBackgroundColor(Color.parseColor("#1A1A1A")) }, LinearLayout.LayoutParams(-1, dp(1)))
             }
         }
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) { draw() }
-        })
+        filterBtn.setOnClickListener {
+            val pm = android.widget.PopupMenu(this@MainActivity, filterBtn)
+            pm.menu.add(0, 1, 0, (if (!onlyPinned) "\u2713  " else "    ") + "All")
+            pm.menu.add(0, 2, 1, (if (onlyPinned) "\u2713  " else "    ") + "Pinned")
+            pm.setOnMenuItemClickListener { mi -> onlyPinned = mi.itemId == 2; draw(); true }
+            pm.show()
+        }
+        col.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        // neeche right: New chat (safed pill)
+        val newPill = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(22), dp(12))
+            background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(Color.WHITE) }
+            addView(IconView(this@MainActivity).apply { kind = 1; tint = Color.BLACK }, LinearLayout.LayoutParams(dp(20), dp(20)))
+            addView(TextView(this@MainActivity).apply { text = "New chat"; textSize = 16f; setTextColor(Color.BLACK); typeface = Typeface.DEFAULT_BOLD },
+                LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+            setOnClickListener { dlg.dismiss(); newChat() }
+        }
+        val bottomRow = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(12), 0, 0) }
+        bottomRow.addView(newPill, LinearLayout.LayoutParams(-2, -2))
+        col.addView(bottomRow, LinearLayout.LayoutParams(-1, -2))
         draw()
-        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        dlg.setContentView(root)
+        dlg.setContentView(col)
         dlg.show()
     }
 
