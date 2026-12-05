@@ -583,13 +583,44 @@ class MainActivity : Activity() {
         return out
     }
 
+    // GitHub jaise rang: keyword, string, comment, number, function -- ek hi pass mein
+    private val CODE_KEYWORDS = setOf(
+        "fun", "val", "var", "class", "object", "interface", "return", "if", "else", "when", "for", "while", "do", "in", "is", "as",
+        "try", "catch", "finally", "throw", "import", "package", "new", "null", "true", "false", "this", "super", "private", "public",
+        "protected", "override", "static", "final", "void", "int", "long", "double", "float", "boolean", "char", "String", "const",
+        "let", "function", "def", "from", "with", "lambda", "yield", "async", "await", "switch", "case", "break", "continue", "default",
+        "export", "extends", "implements", "enum", "struct", "impl", "use", "mod", "pub", "match", "self", "None", "True", "False",
+        "and", "or", "not", "elif", "except", "raise", "pass", "echo", "sudo", "cd", "ls", "mkdir", "rm", "cp", "mv", "pip", "npm", "git"
+    )
+    private val CODE_TOKEN_RE = Regex(
+        "(//[^\\n]*|#[^\\n]*|/\\*[\\s\\S]*?\\*/)|(\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*')|(\\b\\d[\\d_.]*\\b)|(\\b[A-Za-z_]\\w*\\b)(?=\\s*\\()|(\\b[A-Za-z_]\\w*\\b)"
+    )
+    private fun highlightCode(code: String): CharSequence {
+        val sb = android.text.SpannableStringBuilder(code)
+        fun paint(st: Int, en: Int, hex: String) {
+            sb.setSpan(android.text.style.ForegroundColorSpan(Color.parseColor(hex)), st, en, 0)
+        }
+        for (m in CODE_TOKEN_RE.findAll(code)) {
+            val g = m.groups
+            val st = m.range.first; val en = m.range.last + 1
+            when {
+                g[1] != null -> paint(st, en, "#8B949E")
+                g[2] != null -> paint(st, en, "#A5D6FF")
+                g[3] != null -> paint(st, en, "#79C0FF")
+                g[4] != null -> paint(st, en, "#D2A8FF")
+                g[5] != null && m.value in CODE_KEYWORDS -> paint(st, en, "#FF7B72")
+            }
+        }
+        return sb
+    }
+
     // code ka dabba: upar bhasha ka naam + copy button, neeche scroll ho sakne wala monospace code
     private fun codeCard(lang: String, code: String): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#141418")) }
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#0D1117")); setStroke(dp(1), Color.parseColor("#30363D")) }
         }
-        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(6), dp(6)) }
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(6), dp(6)); setBackgroundColor(Color.parseColor("#161B22")) }
         head.addView(TextView(this).apply { text = lang.ifBlank { "Code" }; textSize = 12.5f; setTextColor(Color.parseColor("#8E8E96")) },
             LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(icon(8, 30) {
@@ -599,8 +630,8 @@ class MainActivity : Activity() {
         card.addView(head)
         card.addView(android.widget.HorizontalScrollView(this).apply {
             addView(TextView(this@MainActivity).apply {
-                this.text = code; typeface = Typeface.MONOSPACE; textSize = 13f
-                setTextColor(Color.parseColor("#D6E2FF")); setPadding(dp(14), 0, dp(14), dp(14)); setTextIsSelectable(true)
+                this.text = highlightCode(code); typeface = Typeface.MONOSPACE; textSize = 13f
+                setTextColor(Color.parseColor("#E6EDF3")); setPadding(dp(14), dp(10), dp(14), dp(14)); setTextIsSelectable(true)
             })
         })
         return card
