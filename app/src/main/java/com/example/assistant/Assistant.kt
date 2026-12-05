@@ -39,6 +39,8 @@ interface UiCb {
     // actual on-screen Yes/No dialog the user must tap themselves -- never auto-approve it here,
     // and never call SecurityManager.verifyConfirmation() from anywhere except that tap.
     fun onConfirmRequest(command: String)
+    // chat model ne photo ka fake markdown link likh diya: asli photo banane wala pipeline chalao
+    fun onImageRequest(prompt: String) {}
 }
 
     private val WAKE = listOf("jarvis", "hey jarvis", "javis", "jarvish", "जार्विस", "जारविस", "जर्विस", "जार्वीस", "जार्विश", "हे जार्विस")
@@ -841,6 +843,12 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
     private fun hasToolMarkup(s: String) =
         s.contains("tool_call", true) || s.contains("<arg_key>", true) || s.contains("<arg_value>", true)
 
+    // model ne photo ka nakli link likha: ![..](https://...) ya pollinations/image URL -- ye kabhi screen par nahi jaana chahiye
+    private val FAKE_IMG_RE = Regex(
+        "!\\[[^\\]]*\\]\\([^)]*\\)|\\]\\(\\s*https?://[^)]*\\.(png|jpe?g|webp|gif)[^)]*\\)|https?://[^\\s)]*pollinations[^\\s)]*",
+        RegexOption.IGNORE_CASE
+    )
+
     // model ne jo tool-call ka markup likha use hatao; kuch bacha na ho to null
     private fun stripToolMarkup(s: String): String = s
         .replace(Regex("<tool_call>.*?(</tool_call>|$)", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), "")
@@ -1244,6 +1252,16 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
     }
 
     private fun deliver(r0: Reply, q: String, save: Boolean) {
+        // fake photo link: screen par na dikhao, balki asli photo generate karne ka raasta kholo
+        if (FAKE_IMG_RE.containsMatchIn(r0.text)) {
+            Act.end()
+            answeredBy = ""
+            pendingSources = null
+            busy = false
+            listeners.forEach { it.onImageRequest(q) }
+            mode(0)
+            return
+        }
         // aakhri bachav: kisi bhi raaste se tool-call markup aaya to screen/awaaz tak na pahunche
         val r = if (hasToolMarkup(r0.text) || hasToolMarkup(r0.voice)) {
             val t = stripToolMarkup(r0.text)
