@@ -558,6 +558,54 @@ class MainActivity : Activity() {
     private var lastRetryPill: View? = null
     private val ERR_RE = Regex("^(No response\\.|Invalid API key|Bad request|This key doesn't|Free limit reached|The model is busy|Error \\d+\\.|Search failed|Couldn't generate)")
 
+    private data class Seg(val code: Boolean, val lang: String, val body: String)
+
+    // ``` ke beech ka hissa code, baaki text -- ek ke baad ek list mein
+    private fun splitCodeBlocks(t: String): List<Seg> {
+        val out = mutableListOf<Seg>()
+        val buf = StringBuilder()
+        var inCode = false
+        var lang = ""
+        for (line in t.split("\n")) {
+            val s = line.trimStart()
+            if (s.startsWith("```")) {
+                if (!inCode) {
+                    out.add(Seg(false, "", buf.toString())); buf.clear()
+                    inCode = true; lang = s.removePrefix("```").trim()
+                } else {
+                    out.add(Seg(true, lang, buf.toString().trimEnd('\n'))); buf.clear()
+                    inCode = false
+                }
+            } else buf.append(line).append('\n')
+        }
+        if (inCode) out.add(Seg(true, lang, buf.toString().trimEnd('\n')))
+        else out.add(Seg(false, "", buf.toString()))
+        return out
+    }
+
+    // code ka dabba: upar bhasha ka naam + copy button, neeche scroll ho sakne wala monospace code
+    private fun codeCard(lang: String, code: String): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#141418")) }
+        }
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(6), dp(6)) }
+        head.addView(TextView(this).apply { text = lang.ifBlank { "Code" }; textSize = 12.5f; setTextColor(Color.parseColor("#8E8E96")) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(icon(8, 30) {
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("code", code))
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        })
+        card.addView(head)
+        card.addView(android.widget.HorizontalScrollView(this).apply {
+            addView(TextView(this@MainActivity).apply {
+                this.text = code; typeface = Typeface.MONOSPACE; textSize = 13f
+                setTextColor(Color.parseColor("#D6E2FF")); setPadding(dp(14), 0, dp(14), dp(14)); setTextIsSelectable(true)
+            })
+        })
+        return card
+    }
+
     private fun addAi(text: String, who: String = "") {
         lastExtraViews?.let { it.first.visibility = View.GONE; it.second.visibility = View.GONE }
         lastExtraViews = null
@@ -566,16 +614,19 @@ class MainActivity : Activity() {
         aurora?.stop()
         val myIdx = aiCount++
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val tv = TextView(this).apply {
-            this.text = styled(text)
-            textSize = 16.5f
-            setTextColor(Color.parseColor("#F2F2F2"))
-            setLineSpacing(0f, 1.3f)
-            setTextIsSelectable(true)
-            isFocusable = false
-            isFocusableInTouchMode = false
+        // jawab ke text aur code-blocks alag-alag: code ka apna dabba (naam + copy button), baaki text saaf
+        for (seg in splitCodeBlocks(text)) {
+            if (seg.code) box.addView(codeCard(seg.lang, seg.body), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8) })
+            else if (seg.body.isNotBlank()) box.addView(TextView(this).apply {
+                this.text = styled(seg.body.trim('\n'))
+                textSize = 16.5f
+                setTextColor(Color.parseColor("#F2F2F2"))
+                setLineSpacing(0f, 1.3f)
+                setTextIsSelectable(true)
+                isFocusable = false
+                isFocusableInTouchMode = false
+            })
         }
-        box.addView(tv)
         // jawab ki jagah gadbadi (network / limit / busy) aayi ho to saaf Retry button
         if (ERR_RE.containsMatchIn(text.trim())) {
             val pill = LinearLayout(this).apply {
