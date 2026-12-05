@@ -1922,22 +1922,73 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null).show()
     }
 
-    // Source add karne ka chooser: file upload ya text paste
-    private fun chooseSourceType(id: String, onChange: () -> Unit) {
-        android.app.AlertDialog.Builder(this).setTitle("Add source")
-            .setItems(arrayOf("Upload file (PDF, Word, text)", "Paste text")) { _, which ->
-                if (which == 0) {
-                    pendingSourceProject = id
-                    pendingSourceChange = onChange
-                    val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
-                            "application/pdf",
-                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                            "text/plain", "text/markdown", "text/csv", "application/json"))
-                    startActivityForResult(i, REQ_SOURCE_FILE)
-                } else addSource(id, onChange)
-            }
-            .setNegativeButton("Cancel", null).show()
+    private fun chooseSourceType(id: String, onChange: () -> Unit) = showSourcePopup(id, onChange)
+
+    private fun launchSourceUpload(id: String, onChange: () -> Unit) {
+        pendingSourceProject = id
+        pendingSourceChange = onChange
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                "application/pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "text/plain", "text/markdown", "text/csv", "application/json"))
+        startActivityForResult(i, REQ_SOURCE_FILE)
+    }
+
+    // "Add" dabane par chhota card: Upload file ya Paste text
+    private fun showSourcePopup(id: String, onChange: () -> Unit) {
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+            background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+        }
+        card.addView(popItem(dlg, 35, "Upload file") { launchSourceUpload(id, onChange) })
+        card.addView(popItem(dlg, 33, "Paste text") { addSource(id, onChange) })
+        popCenter(dlg, card)
+    }
+
+    private fun popCenter(dlg: android.app.Dialog, card: View) {
+        dlg.setContentView(card)
+        dlg.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setLayout(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.CENTER)
+            setDimAmount(0.4f)
+        }
+        dlg.show()
+    }
+
+    // Sources khali hon to ChatGPT jaisa khali screen: icons, title, description aur "Add" button
+    private fun emptySourcesView(id: String, onChange: () -> Unit): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(8), dp(70), dp(8), dp(20))
+        val tiles = LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER }
+        listOf(35, 33, 26).forEach { k ->
+            tiles.addView(FrameLayout(this@MainActivity).apply {
+                background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+                addView(IconView(this@MainActivity).apply { kind = k; tint = Color.parseColor("#E8EAED") },
+                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { leftMargin = dp(4); rightMargin = dp(4) })
+        }
+        addView(tiles, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(22) })
+        addView(TextView(this@MainActivity).apply {
+            text = "Give your assistant more context"; textSize = 19f; setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+        })
+        addView(TextView(this@MainActivity).apply {
+            text = "Upload files or paste text to give the assistant deeper context about this project."
+            textSize = 15f; setTextColor(Color.parseColor("#9AA0A6")); gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.3f); setPadding(0, dp(10), 0, dp(22))
+        })
+        addView(TextView(this@MainActivity).apply {
+            text = "Add"; textSize = 16f; setTextColor(Color.BLACK); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            setPadding(dp(40), dp(14), dp(40), dp(14))
+            background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(Color.WHITE) }
+            setOnClickListener { showSourcePopup(id, onChange) }
+        }, LinearLayout.LayoutParams(-2, -2))
     }
 
     private fun showProjectMenu(id: String, closeAll: () -> Unit, onChange: () -> Unit, onAddSource: () -> Unit) {
@@ -2071,10 +2122,11 @@ class MainActivity : Activity() {
                             closeAll()
                         }
                     }.toTypedArray()))
+                } else if (pr.sources.isEmpty()) {
+                    content.addView(emptySourcesView(id) { render() })
                 } else {
                     cardGroup(content, cardOf(cardRow(35, "#A78BFA", "Add source") { chooseSourceType(id) { render() } }))
-                    if (pr.sources.isEmpty()) content.addView(hintText("No sources yet. Add notes or text the assistant should use in this project."))
-                    else cardGroup(content, cardOf(*pr.sources.mapIndexed { i, s ->
+                    cardGroup(content, cardOf(*pr.sources.mapIndexed { i, s ->
                         cardRow(20, "#9AA0A6", s.name) {
                             android.app.AlertDialog.Builder(this).setTitle("Delete source?").setMessage(s.name)
                                 .setPositiveButton("Delete") { _, _ ->
