@@ -2616,8 +2616,8 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f))
         val searchBtn = FrameLayout(this).apply {
             background = oval("#303134")
-            addView(IconView(this@MainActivity).apply { kind = 31; tint = Color.WHITE }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-            setOnClickListener { dlg.dismiss(); showChatHistory() }
+            addView(IconView(this@MainActivity).apply { kind = 93; tint = Color.WHITE }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            setOnClickListener { dlg.dismiss(); newChat() }
         }
         top.addView(searchBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
         col.addView(top, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
@@ -2673,7 +2673,7 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#A855F7")) }
             addView(TextView(this@MainActivity).apply { text = "AI"; textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
                 FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            setOnClickListener { dlg.dismiss(); showProfile() }
+            setOnClickListener { dlg.dismiss(); newChat() }
         }
         bottom.addView(avatar, LinearLayout.LayoutParams(dp(50), dp(50)).apply { leftMargin = dp(10) })
         col.addView(bottom, LinearLayout.LayoutParams(-1, -2))
