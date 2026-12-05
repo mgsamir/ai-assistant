@@ -54,6 +54,7 @@ object Chats {
         val l = read(p).filter { it.id != id && !(it.auto == title && it.log == log) }.toMutableList()
         l.add(C(id, title, System.currentTimeMillis(), log, old?.ct ?: "", old?.pin ?: false))
         write(p, l)
+        Projects.attachPending(p, id)
     }
 
     // ek chat ki poori file (nahi mili to null)
