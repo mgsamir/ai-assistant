@@ -2210,9 +2210,9 @@ class MainActivity : Activity() {
         }
 
         val header = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val back = icon(23, 40) { dlg.dismiss() }
-        back.background = oval("#1A1A1A")
-        header.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        val menu = icon(0, 40) { dlg.dismiss(); showDrawer() }
+        menu.tint = Color.WHITE
+        header.addView(menu, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(12); bottomMargin = dp(10) })
         header.addView(TextView(this).apply { text = "Code"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
         val newChat = icon(1, 40) {
@@ -2269,14 +2269,9 @@ class MainActivity : Activity() {
             addView(input, LinearLayout.LayoutParams(0, -2, 1f))
             addView(send, LinearLayout.LayoutParams(dp(36), dp(36)).apply { leftMargin = dp(6) })
         }
-        val note = TextView(this).apply {
-            text = "Free Gemini model. Changes go to the assistant-edits branch, not main."
-            textSize = 12f; setTextColor(Color.parseColor("#7A7A82")); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0)
-        }
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), dp(16), dp(16))
             addView(pill, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(note, LinearLayout.LayoutParams(-1, -2))
         }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottom, LinearLayout.LayoutParams(-1, -2))
@@ -2302,40 +2297,46 @@ class MainActivity : Activity() {
     }
 
     private fun codeStepCard(s: CodeAgent.Step): View {
+        val line = "#2A2A2A"
+        fun divider() = View(this).apply { setBackgroundColor(Color.parseColor(line)) }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#161616")); setStroke(dp(1), Color.parseColor("#262626")) }
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#161616")); setStroke(dp(1), Color.parseColor(line)) }
         }
-        val lp = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) }
-        box.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(this@MainActivity).apply { text = s.kind; textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-                LinearLayout.LayoutParams(dp(64), -2))
-            addView(TextView(this@MainActivity).apply {
-                text = s.title; textSize = 13f; typeface = Typeface.MONOSPACE; setTextColor(Color.parseColor("#C8C8CC"))
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-        })
+        // "Grep  claw|crab"  /  "Read  src/...": label bold serif, path monospace, jaise Claude Code
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        head.addView(TextView(this@MainActivity).apply {
+            text = s.kind; textSize = 17f; setTextColor(Color.WHITE); typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(dp(70), -2))
+        head.addView(TextView(this@MainActivity).apply {
+            text = s.title; textSize = 13f; typeface = Typeface.MONOSPACE; setTextColor(Color.parseColor("#C8C8CC"))
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(head)
         if (s.detail.isNotEmpty() && (s.code.isEmpty() || !s.ok)) {
+            box.addView(divider(), LinearLayout.LayoutParams(-1, dp(1)))
             box.addView(TextView(this).apply {
                 text = s.detail; textSize = 12f; setTextColor(Color.parseColor(if (s.ok) "#9AA0A6" else "#F28B82"))
-                setPadding(0, dp(4), 0, 0)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
             })
         }
         if (s.code.isNotEmpty()) {
+            box.addView(divider(), LinearLayout.LayoutParams(-1, dp(1)))
             val lines = s.code.lines()
-            val shown = lines.take(10).mapIndexed { i, l -> "${(i + 1).toString().padStart(3)}  + $l" }.joinToString("\n") +
-                (if (lines.size > 10) "\n    … ${lines.size - 10} more lines" else "")
-            val diff = TextView(this).apply {
-                text = shown; typeface = Typeface.MONOSPACE; textSize = 12f; setTextColor(Color.parseColor("#7EE787"))
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.parseColor("#0F1F16")) }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#0F2418")); setPadding(0, dp(6), 0, dp(6)) }
+            lines.take(12).forEachIndexed { i, l ->
+                col.addView(TextView(this@MainActivity).apply {
+                    text = "+${i + 1}  $l"; typeface = Typeface.MONOSPACE; textSize = 12f; setTextColor(Color.parseColor("#7EE787"))
+                    setPadding(dp(14), dp(2), dp(14), dp(2)); setBackgroundColor(Color.parseColor("#0F2418"))
+                })
             }
-            box.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(diff) },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            if (lines.size > 12) col.addView(TextView(this).apply {
+                text = "… ${lines.size - 12} more lines"; textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(Color.parseColor("#7A9A84"))
+                setPadding(dp(14), dp(4), dp(14), dp(2))
+            })
+            box.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(col) })
         }
-        return LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(box, lp) }
+        return LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) }) }
     }
 
     private fun showComingSoon(title: String, text: String) {
