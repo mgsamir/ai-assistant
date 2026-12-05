@@ -1434,6 +1434,30 @@ class MainActivity : Activity() {
     override fun onActivityResult(rq: Int, rs: Int, d: Intent?) {
         super.onActivityResult(rq, rs, d)
         external = false
+        if (rq == REQ_SOURCE_FILE) {
+            val pid = pendingSourceProject
+            val cb = pendingSourceChange
+            pendingSourceProject = ""
+            pendingSourceChange = null
+            val uri = if (rs == RESULT_OK) d?.data else null
+            if (uri != null && pid.isNotEmpty()) {
+                Toast.makeText(this, "Reading file...", Toast.LENGTH_SHORT).show()
+                kotlin.concurrent.thread {
+                    val res = SourceFiles.read(this@MainActivity, uri)
+                    runOnUiThread {
+                        val src = res.first
+                        if (src == null) Toast.makeText(this@MainActivity, res.second, Toast.LENGTH_LONG).show()
+                        else {
+                            val sp = getSharedPreferences("p", Context.MODE_PRIVATE)
+                            Projects.get(sp, pid)?.let { Projects.update(sp, it.copy(sources = it.sources + src)) }
+                            Toast.makeText(this@MainActivity, "Source added: ${src.name}", Toast.LENGTH_SHORT).show()
+                            cb?.invoke()
+                        }
+                    }
+                }
+            }
+            return
+        }
         if (rq == REQ_BRAIN_FILE) { if (rs == RESULT_OK) d?.data?.let { importBrain(it) }; return }
         if (rq == REQ_SCRIPT_FILE) {
             if (rs == RESULT_OK) d?.data?.let { uri ->
@@ -1898,6 +1922,24 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null).show()
     }
 
+    // Source add karne ka chooser: file upload ya text paste
+    private fun chooseSourceType(id: String, onChange: () -> Unit) {
+        android.app.AlertDialog.Builder(this).setTitle("Add source")
+            .setItems(arrayOf("Upload file (PDF, Word, text)", "Paste text")) { _, which ->
+                if (which == 0) {
+                    pendingSourceProject = id
+                    pendingSourceChange = onChange
+                    val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                            "application/pdf",
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            "text/plain", "text/markdown", "text/csv", "application/json"))
+                    startActivityForResult(i, REQ_SOURCE_FILE)
+                } else addSource(id, onChange)
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun showProjectMenu(id: String, closeAll: () -> Unit, onChange: () -> Unit, onAddSource: () -> Unit) {
         val p = getSharedPreferences("p", Context.MODE_PRIVATE)
         val pr = Projects.get(p, id) ?: return
@@ -2030,7 +2072,7 @@ class MainActivity : Activity() {
                         }
                     }.toTypedArray()))
                 } else {
-                    cardGroup(content, cardOf(cardRow(35, "#A78BFA", "Add source") { addSource(id) { render() } }))
+                    cardGroup(content, cardOf(cardRow(35, "#A78BFA", "Add source") { chooseSourceType(id) { render() } }))
                     if (pr.sources.isEmpty()) content.addView(hintText("No sources yet. Add notes or text the assistant should use in this project."))
                     else cardGroup(content, cardOf(*pr.sources.mapIndexed { i, s ->
                         cardRow(20, "#9AA0A6", s.name) {
@@ -2054,7 +2096,7 @@ class MainActivity : Activity() {
         back.background = oval("#1A1A1A")
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(title, FrameLayout.LayoutParams(dp(200), -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        val menuBtn = icon(9, 40) { showProjectMenu(id, closeAll, render, { addSource(id) { render() } }) }
+        val menuBtn = icon(9, 40) { showProjectMenu(id, closeAll, render, { chooseSourceType(id) { render() } }) }
         menuBtn.background = oval("#1A1A1A")
         topBar.addView(menuBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(16); bottomMargin = dp(10) })
         root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
@@ -2770,6 +2812,9 @@ class MainActivity : Activity() {
 
     // ---------- Health Check: SelfAuditor ka READ-ONLY report (repo scan), status ke saath ----------
     private val REQ_BRAIN_FILE = 7301
+    private val REQ_SOURCE_FILE = 7302
+    private var pendingSourceProject = ""
+    private var pendingSourceChange: (() -> Unit)? = null
     private var learningRefresh: (() -> Unit)? = null
 
     /** Copies a picked model file into the brain folder on a background thread, showing progress. */
