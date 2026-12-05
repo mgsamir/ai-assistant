@@ -21,7 +21,7 @@ jobs:
       contents: read
       actions: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check input.apk
         run: |
@@ -30,7 +30,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -49,7 +49,7 @@ jobs:
         run: python3 tools/apk-tools/remove_admob.py decompiled
 
       - name: Upload Manifest + Smali (for you to inspect)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: decompiled-manifest-and-smali
           path: |
@@ -70,7 +70,7 @@ jobs:
 
       - name: Upload rebuilt APK (only in remove_ads_and_rebuild mode)
         if: ${{ inputs.mode == 'remove_ads_and_rebuild' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ads-removed-signed-apk
           path: output-ads-removed-signed.apk

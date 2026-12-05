@@ -275,6 +275,8 @@ class MainActivity : Activity() {
     // khulte waqt ek ke baad ek ubharne wala intro (Gemini jaisa)
     private var headerV: View? = null
     private var avatarImg: ImageView? = null
+    private var headerNewV: View? = null   // header ka pencil (naya chat), khali chat par chhupa rehta hai
+    private var headerMoreV: View? = null  // header ka 3 dots, khali chat par chhupa rehta hai
     private var avatarTxtV: TextView? = null
     private var mainBgV: View? = null
     private var introHidden = false
@@ -994,62 +996,66 @@ class MainActivity : Activity() {
         return d
     }
 
+    // "See all chats" = Recents: upar back + title + filter, neeche New chat. Search bar nahi hai.
     private fun showChatHistory() {
         val sp = getSharedPreferences("p", Context.MODE_PRIVATE)
         val dlg = fullDlg()
         dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK); setPadding(dp(16), dp(48), dp(16), dp(16)) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK); setPadding(dp(16), dp(48), dp(16), dp(16)) }
+        var onlyPinned = false
         val top = FrameLayout(this)
         val back = icon(23, 40) { dlg.dismiss() }
         back.background = oval("#1A1A1A")
         top.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.CENTER_VERTICAL))
-        top.addView(TextView(this).apply { text = "Chat history"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        root.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
-        val search = EditText(this).apply {
-            hint = "Search chats"
-            setHintTextColor(Color.parseColor("#9A9AA2")); setTextColor(Color.WHITE); textSize = 16f
-            setSingleLine(true)
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(Color.parseColor("#141414")) }
-        }
-        root.addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(12) })
+        top.addView(TextView(this).apply { text = "Recents"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        val filterBtn = icon(44, 40) { }
+        filterBtn.background = oval("#1A1A1A")
+        top.addView(filterBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.CENTER_VERTICAL))
+        col.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // kab, kitna pehle: "2 days ago" jaisa
+        fun agoText(t: Long): String {
+            val m = (System.currentTimeMillis() - t) / 60000L
+            fun plural(n: Long, w: String) = "$n $w${if (n == 1L) "" else "s"} ago"
+            return when {
+                m < 1L -> "just now"
+                m < 60L -> plural(m, "minute")
+                m < 1440L -> plural(m / 60L, "hour")
+                m < 10080L -> plural(m / 1440L, "day")
+                else -> java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(t))
+            }
+        }
         lateinit var draw: () -> Unit
         draw = {
             list.removeAllViews()
-            val q = search.text.toString().trim()
-            val arr = Chats.all(sp).filter { q.isEmpty() || it.title.contains(q, true) || it.log.contains(q, true) }
+            val arr = Chats.all(sp).filter { !onlyPinned || it.pin }
             if (arr.isEmpty()) {
                 list.addView(TextView(this).apply {
-                    text = if (q.isEmpty()) "No chats yet" else "No chats found"
+                    text = if (onlyPinned) "No pinned chats" else "No chats yet"
                     textSize = 15f; setTextColor(Color.parseColor("#9A9AA2")); gravity = Gravity.CENTER; setPadding(0, dp(40), 0, 0)
                 })
             }
             for (o in arr) {
                 val row = LinearLayout(this).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(14), dp(14), dp(8), dp(14))
-                    background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.parseColor("#101010")) }
+                    setPadding(dp(4), dp(14), 0, dp(14))
+                    setOnClickListener {
+                        val e = AssistantService.engine
+                        if (e != null) {
+                            Chats.setCur(sp, o.id)
+                            e.loadChat(o.log)
+                            rebuildChat(o.log)
+                        }
+                        dlg.dismiss()
+                    }
                 }
                 val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 tx.addView(TextView(this).apply { text = o.title; textSize = 16f; setTextColor(Color.WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-                val date = java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(o.time))
                 tx.addView(TextView(this).apply {
-                    text = (if (o.pin) "Pinned \u00b7 " else "") + date
-                    textSize = 13f; setTextColor(Color.parseColor("#B0B0B8"))
+                    text = agoText(o.time) + (if (o.pin) "  \u00b7  Pinned" else "")
+                    textSize = 13f; setTextColor(Color.parseColor("#9A9AA2"))
+                    setPadding(0, dp(3), 0, 0)
                 })
-                // khoj ka match chat ke andar mile to uska ek tukda dikhao
-                if (q.isNotEmpty() && !o.title.contains(q, true)) {
-                    val at = o.log.indexOf(q, 0, true)
-                    if (at >= 0) {
-                        val snip = o.log.substring(maxOf(0, at - 24), minOf(o.log.length, at + q.length + 40)).replace(Regex("\\s+"), " ").trim()
-                        tx.addView(TextView(this).apply {
-                            text = "\u2026$snip\u2026"; textSize = 13f; setTextColor(Color.parseColor("#8F9BB3")); maxLines = 2
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                        })
-                    }
-                }
                 row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
                 val more = TextView(this).apply {
                     text = "\u22EE"; textSize = 22f; setTextColor(Color.parseColor("#C8C8CC")); setPadding(dp(14), dp(4), dp(14), dp(4))
@@ -1084,26 +1090,33 @@ class MainActivity : Activity() {
                     pm.show()
                 }
                 row.addView(more)
-                row.setOnClickListener {
-                    val e = AssistantService.engine
-                    if (e != null) {
-                        Chats.setCur(sp, o.id)
-                        e.loadChat(o.log)
-                        rebuildChat(o.log)
-                    }
-                    dlg.dismiss()
-                }
-                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                list.addView(row, LinearLayout.LayoutParams(-1, -2))
+                list.addView(View(this).apply { setBackgroundColor(Color.parseColor("#1A1A1A")) }, LinearLayout.LayoutParams(-1, dp(1)))
             }
         }
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) { draw() }
-        })
+        filterBtn.setOnClickListener {
+            val pm = android.widget.PopupMenu(this@MainActivity, filterBtn)
+            pm.menu.add(0, 1, 0, (if (!onlyPinned) "\u2713  " else "    ") + "All")
+            pm.menu.add(0, 2, 1, (if (onlyPinned) "\u2713  " else "    ") + "Pinned")
+            pm.setOnMenuItemClickListener { mi -> onlyPinned = mi.itemId == 2; draw(); true }
+            pm.show()
+        }
+        col.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        // neeche right: New chat (safed pill)
+        val newPill = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(22), dp(12))
+            background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(Color.WHITE) }
+            addView(IconView(this@MainActivity).apply { kind = 1; tint = Color.BLACK }, LinearLayout.LayoutParams(dp(20), dp(20)))
+            addView(TextView(this@MainActivity).apply { text = "New chat"; textSize = 16f; setTextColor(Color.BLACK); typeface = Typeface.DEFAULT_BOLD },
+                LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+            setOnClickListener { dlg.dismiss(); newChat() }
+        }
+        val bottomRow = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(12), 0, 0) }
+        bottomRow.addView(newPill, LinearLayout.LayoutParams(-2, -2))
+        col.addView(bottomRow, LinearLayout.LayoutParams(-1, -2))
         draw()
-        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        dlg.setContentView(root)
+        dlg.setContentView(col)
         dlg.show()
     }
 
@@ -2673,7 +2686,7 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#A855F7")) }
             addView(TextView(this@MainActivity).apply { text = "AI"; textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
                 FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            setOnClickListener { dlg.dismiss(); showProfile() }
+            setOnClickListener { dlg.dismiss(); showSettings() }
         }
         bottom.addView(avatar, LinearLayout.LayoutParams(dp(50), dp(50)).apply { leftMargin = dp(10) })
         col.addView(bottom, LinearLayout.LayoutParams(-1, -2))
@@ -2810,7 +2823,7 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(16), dp(72), dp(16), dp(30))
+        content.setPadding(dp(16), dp(16), dp(16), dp(30))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
@@ -3197,7 +3210,7 @@ class MainActivity : Activity() {
         val dlg = fullDlg()
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(30)) }
         fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
             text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
             if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -3242,7 +3255,7 @@ class MainActivity : Activity() {
         val dlg = fullDlg()
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(30)) }
         fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
             text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
             if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -3334,6 +3347,27 @@ class MainActivity : Activity() {
             content.addView(resultsBox)
             val expanded = mutableSetOf<String>()
 
+            // Ek line = ek item. Folder (topic) > file (source) > session. Har level andar se indent hota hai, jaise file manager.
+            fun treeRow(level: Int, caret: String, kind: Int, title: String, meta: String, bold: Boolean, onClick: () -> Unit): LinearLayout {
+                val r = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(4 + 22 * level), dp(11), dp(4), dp(11))
+                    setOnClickListener { onClick() }
+                }
+                r.addView(TextView(this).apply { text = caret; setTextColor(Color.parseColor("#8E8E96")); textSize = 13f; gravity = Gravity.CENTER },
+                    LinearLayout.LayoutParams(dp(16), -2))
+                r.addView(IconView(this).apply { this.kind = kind; tint = Color.parseColor(if (kind == 26) "#9AA0A6" else "#E8EAED") },
+                    LinearLayout.LayoutParams(dp(22), dp(22)).apply { leftMargin = dp(6) })
+                r.addView(TextView(this).apply {
+                    text = title; textSize = if (bold) 15.5f else 14.5f
+                    setTextColor(Color.parseColor(if (bold) "#FFFFFF" else "#D8D8DE"))
+                    if (bold) typeface = Typeface.DEFAULT_BOLD
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
+                if (meta.isNotEmpty()) r.addView(TextView(this).apply { text = meta; textSize = 12f; setTextColor(Color.parseColor("#6B6B70")) })
+                return r
+            }
+
             fun renderBooks(q: String) {
                 resultsBox.removeAllViews()
                 val books = KnowledgeLibrary.books(this, q)
@@ -3341,72 +3375,67 @@ class MainActivity : Activity() {
                     resultsBox.addView(label(if (q.isBlank()) "Nothing learned yet." else "No matches for \"$q\".", 13f, "#8E8E96"))
                     return
                 }
-                if (q.isNotBlank()) expanded.addAll(books.map { it.topic }) // searching opens the matching books
+                if (q.isNotBlank()) expanded.addAll(books.map { it.topic }) // search karne par matching folders khul jaate hain
                 if (q.isNotBlank()) books.forEach { b -> b.chapters.forEach { expanded.add(b.topic + "\u0001" + it.source.ifBlank { "Other" }) } }
                 books.forEach { book ->
                     val isOpen = book.topic in expanded
-                    val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
-                    row.addView(TextView(this).apply { text = if (isOpen) "▾" else "▸"; setTextColor(Color.parseColor("#6EA8FF")); textSize = 14f },
-                        LinearLayout.LayoutParams(dp(20), -2))
-                    row.addView(label("📘 " + book.topic, 15.5f, "#FFFFFF", bold = true).apply { setPadding(dp(4), 0, 0, 0) },
-                        LinearLayout.LayoutParams(0, -2, 1f))
-                    row.addView(label("${book.chapters.size} ch.", 12.5f, "#6B6B70"))
-                    val chapters = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, 0, dp(8)); visibility = if (isOpen) android.view.View.VISIBLE else android.view.View.GONE }
-                    // folder (topic) -> file (source) -> sessions (the notes from that source, numbered)
-                    book.chapters.groupBy { it.source.ifBlank { "Other" } }.forEach { (src, sessions) ->
-                        val fkey = book.topic + "\u0001" + src
-                        val fOpen = fkey in expanded
-                        val frow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(24), dp(8), 0, dp(8)) }
-                        frow.addView(TextView(this).apply { text = if (fOpen) "▾" else "▸"; setTextColor(Color.parseColor("#6EA8FF")); textSize = 13f },
-                            LinearLayout.LayoutParams(dp(18), -2))
-                        frow.addView(label("📄 " + src, 14f, "#FFFFFF", bold = true).apply { setPadding(dp(4), 0, 0, 0) },
-                            LinearLayout.LayoutParams(0, -2, 1f))
-                        frow.addView(label("${sessions.size} session" + (if (sessions.size == 1) "" else "s"), 12f, "#6B6B70"))
-                        val sessBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, 0, dp(6)); visibility = if (fOpen) android.view.View.VISIBLE else android.view.View.GONE }
-                        sessions.forEachIndexed { i, e ->
-                            sessBox.addView(label("Session ${i + 1}: ${e.title}", 14f, "#FFFFFF", bold = true).apply { setPadding(0, dp(8), 0, dp(2)) })
-                            if (e.kind == "technique") sessBox.addView(label("🛡 Defense note -- attack steps withheld, see below", 11.5f, "#E0A030"))
-                            sessBox.addView(label(e.summary, 13f, "#B0B0B6"))
-                            if (e.summary.endsWith("…[condensed]")) sessBox.addView(label("(shrunk over time to save space; full text kept in the archive)", 11.5f, "#6B6B70").apply {
-                                setOnClickListener {
-                                    val full = KnowledgeLibrary.fromArchive(this@MainActivity, e.url)?.summary
-                                    android.app.AlertDialog.Builder(this@MainActivity).setTitle(e.title)
-                                        .setMessage(full ?: "Original text not found in the archive.")
-                                        .setPositiveButton("Close", null).show()
-                                }
-                            })
-                            sessBox.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
-                                setPadding(0, dp(4), 0, dp(4))
-                                setOnClickListener {
-                                    try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
-                                    catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
-                                }
-                            })
-                            sessBox.addView(label("Delete this note", 13f, "#FF6B6B").apply {
-                                setPadding(0, 0, 0, dp(10))
-                                setOnClickListener {
-                                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Delete this note?").setMessage(e.title)
-                                        .setPositiveButton("Delete") { _, _ ->
-                                            KnowledgeLibrary.delete(this@MainActivity, e.url)
-                                            renderBooks(searchBox.text?.toString().orEmpty())
-                                        }
-                                        .setNegativeButton("Keep", null).show()
-                                }
-                            })
-                        }
-                        frow.setOnClickListener {
-                            if (fOpen) expanded.remove(fkey) else expanded.add(fkey)
-                            renderBooks(searchBox.text?.toString().orEmpty())
-                        }
-                        chapters.addView(frow)
-                        chapters.addView(sessBox)
-                    }
-                    row.setOnClickListener {
+                    val bookBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    bookBox.addView(treeRow(0, if (isOpen) "\u25BE" else "\u25B8", 41, book.topic, "${book.chapters.size} ch.", true) {
                         if (book.topic in expanded) expanded.remove(book.topic) else expanded.add(book.topic)
                         renderBooks(searchBox.text?.toString().orEmpty())
+                    })
+                    if (isOpen) {
+                        book.chapters.groupBy { it.source.ifBlank { "Other" } }.forEach { (src, sessions) ->
+                            val fkey = book.topic + "\u0001" + src
+                            val fOpen = fkey in expanded
+                            bookBox.addView(treeRow(1, if (fOpen) "\u25BE" else "\u25B8", 41, src, "${sessions.size} session" + (if (sessions.size == 1) "" else "s"), false) {
+                                if (fOpen) expanded.remove(fkey) else expanded.add(fkey)
+                                renderBooks(searchBox.text?.toString().orEmpty())
+                            })
+                            if (fOpen) sessions.forEachIndexed { i, e ->
+                                val skey = fkey + "\u0002" + i
+                                val sOpen = skey in expanded
+                                bookBox.addView(treeRow(2, if (sOpen) "\u25BE" else "\u25B8", 26, "Session ${i + 1}: ${e.title}", "", false) {
+                                    if (sOpen) expanded.remove(skey) else expanded.add(skey)
+                                    renderBooks(searchBox.text?.toString().orEmpty())
+                                })
+                                if (sOpen) {
+                                    val det = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4 + 22 * 2 + 16 + 6 + 22 + 10), 0, dp(4), dp(10)) }
+                                    if (e.kind == "technique") det.addView(label("Defense note -- attack steps withheld, see below", 11.5f, "#E0A030"))
+                                    det.addView(label(e.summary, 13f, "#B0B0B6"))
+                                    if (e.summary.endsWith("\u2026[condensed]")) det.addView(label("(shrunk over time to save space; full text kept in the archive)", 11.5f, "#6B6B70").apply {
+                                        setOnClickListener {
+                                            val full = KnowledgeLibrary.fromArchive(this@MainActivity, e.url)?.summary
+                                            android.app.AlertDialog.Builder(this@MainActivity).setTitle(e.title)
+                                                .setMessage(full ?: "Original text not found in the archive.")
+                                                .setPositiveButton("Close", null).show()
+                                        }
+                                    })
+                                    det.addView(label("Open source link \u2197", 13f, "#6EA8FF").apply {
+                                        setPadding(0, dp(6), 0, dp(4))
+                                        setOnClickListener {
+                                            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
+                                            catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
+                                        }
+                                    })
+                                    det.addView(label("Delete this note", 13f, "#FF6B6B").apply {
+                                        setOnClickListener {
+                                            android.app.AlertDialog.Builder(this@MainActivity).setTitle("Delete this note?").setMessage(e.title)
+                                                .setPositiveButton("Delete") { _, _ ->
+                                                    KnowledgeLibrary.delete(this@MainActivity, e.url)
+                                                    renderBooks(searchBox.text?.toString().orEmpty())
+                                                }
+                                                .setNegativeButton("Keep", null).show()
+                                        }
+                                    })
+                                    bookBox.addView(det)
+                                }
+                            }
+                        }
                     }
-                    resultsBox.addView(row)
-                    resultsBox.addView(chapters)
+                    resultsBox.addView(bookBox)
+                    resultsBox.addView(View(this).apply { setBackgroundColor(Color.parseColor("#1A1A1A")) },
+                        LinearLayout.LayoutParams(-1, dp(1)))
                 }
             }
             searchBox.addTextChangedListener(object : android.text.TextWatcher {
@@ -3440,7 +3469,7 @@ class MainActivity : Activity() {
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(30))
             addView(TextView(this@MainActivity).apply { text = "Running self-audit..."; setTextColor(Color.parseColor("#8E8E96")); textSize = 15f })
         }
         val sv = ScrollView(this); sv.addView(content)
@@ -3478,7 +3507,7 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(16), dp(72), dp(16), dp(30))
+        content.setPadding(dp(16), dp(16), dp(16), dp(30))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
@@ -4931,9 +4960,12 @@ class MainActivity : Activity() {
         header.addView(IconView(this).apply { kind = 43; tint = Color.parseColor("#B0B0B8"); setOnClickListener { showModelMenu() } }, LinearLayout.LayoutParams(dp(30), dp(30)))
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         // pencil = naya chat, 3 dots = chat ka menu
-        header.addView(icon(1, 40) { newChat() }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val newV = icon(1, 40) { newChat() }
+        headerNewV = newV
+        header.addView(newV, LinearLayout.LayoutParams(dp(40), dp(40)))
         val chatMore: IconView = icon(9, 40) { }
         chatMore.setOnClickListener { showChatMenu(chatMore) }
+        headerMoreV = chatMore
         header.addView(chatMore, LinearLayout.LayoutParams(dp(40), dp(40)))
         // profile gol: photo ho to photo, warna "S"; dabane par sirf gallery se photo chunna (camera nahi)
         val avatarTxt = TextView(this).apply {
@@ -5761,6 +5793,10 @@ class MainActivity : Activity() {
 
     // khali chat par taara + salaam, aur neeche se uthti rangeen lehar
     private fun updateGreet() {
+        val hasChat = ::chatList.isInitialized && chatList.childCount > 0
+        // fresh page par pencil aur 3 dots nahi dikhte, pehla message aane par dikhte hain
+        headerNewV?.visibility = if (hasChat) View.VISIBLE else View.GONE
+        headerMoreV?.visibility = if (hasChat) View.VISIBLE else View.GONE
         if (!::greet.isInitialized) return
         val empty = chatList.childCount == 0
         if (!empty && introHidden) showIntroViews()
