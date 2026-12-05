@@ -1735,6 +1735,33 @@ class MainActivity : Activity() {
         return dm.heightPixels
     }
 
+    // ---- jo feature abhi nahi bana, uski jagah saaf "Coming soon" page ----
+    private fun showComingSoon(title: String, text: String) {
+        val dlg = fullDlg()
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(32), dp(72), dp(32), dp(40))
+        }
+        body.addView(TextView(this).apply { this.text = "Coming soon"; textSize = 22f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER })
+        body.addView(TextView(this).apply {
+            this.text = text; textSize = 15f; setTextColor(Color.parseColor("#9AA0A6")); gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0); setLineSpacing(0f, 1.3f)
+        })
+        root.addView(body, FrameLayout.LayoutParams(-1, -1))
+        val topBar = FrameLayout(this)
+        topBar.setBackgroundColor(Color.BLACK)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        topBar.addView(TextView(this).apply { this.text = title; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
+        dlg.setContentView(root)
+        dlg.show()
+    }
+
     // ---- sidebar ki chhoti helper cheezein ----
     private fun sideRow(kind: Int, tint: String, label: String, onClick: () -> Unit): LinearLayout {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(12), dp(10), dp(12)) }
@@ -1780,6 +1807,8 @@ class MainActivity : Activity() {
 
         group(card(
             row(90, "#2DD4BF", "Models") { dlg.dismiss(); showModelMenu() },
+            row(35, "#38BDF8", "Plugins", "Coming soon") { dlg.dismiss(); showComingSoon("Plugins", "Add extra abilities to the assistant. This feature is coming soon.") },
+            row(44, "#60A5FA", "Personality", "Coming soon") { dlg.dismiss(); showComingSoon("Personality", "Choose how the assistant talks and behaves. This feature is coming soon.") },
             row(33, "#F59E0B", "Memory") { dlg.dismiss(); showMemory() },
             row(44, "#60A5FA", "Voices") { dlg.dismiss(); showVoices() },
             row(41, "#60A5FA", "Learning", if (p.getBoolean("learning_enabled", true)) "On" else "Off") { dlg.dismiss(); showLearningScreen() }
@@ -1796,6 +1825,12 @@ class MainActivity : Activity() {
         group(card(
             memRow,
             row(26, "#9AA0A6", "View chat memory") { dlg.dismiss(); showChatMemoryDialog() }
+        ))
+        group(card(
+            row(68, "#F472B6", "Email", "Coming soon") { dlg.dismiss(); showComingSoon("Email", "Connect your email so the assistant can read and draft messages. This feature is coming soon.") },
+            row(41, "#F59E0B", "Calendar", "Coming soon") { dlg.dismiss(); showComingSoon("Calendar", "Connect your calendar to see and add events. This feature is coming soon.") },
+            row(26, "#60A5FA", "Contacts", "Coming soon") { dlg.dismiss(); showComingSoon("Contacts", "Connect your contacts to call or message people by name. This feature is coming soon.") },
+            row(20, "#A78BFA", "Passwords", "0 items") { dlg.dismiss(); showComingSoon("Passwords", "Store and fill passwords safely on this phone. This feature is coming soon.") }
         ))
         group(card(
             row(68, "#F472B6", "Access") { dlg.dismiss(); showAccess() },
@@ -1871,6 +1906,8 @@ class MainActivity : Activity() {
         col.addView(sideRow(13, "#E8EAED", "Images") { dlg.dismiss(); showImages() })
         col.addView(sideRow(41, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
         col.addView(sideRow(90, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
+        col.addView(sideRow(41, "#E8EAED", "Projects") { dlg.dismiss(); showComingSoon("Projects", "Group your chats, files and notes into projects. This feature is coming soon.") })
+        col.addView(sideRow(30, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
         col.addView(sideRow(30, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
 
         // beech ka hissa scroll hota hai: Pinned, phir Chats
