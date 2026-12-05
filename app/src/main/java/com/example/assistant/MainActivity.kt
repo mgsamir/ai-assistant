@@ -2179,6 +2179,8 @@ class MainActivity : Activity() {
     // ---------- Code screen: Claude Code jaisa; free Gemini model + apne GitHub repo par ----------
     private var codeSession = CodeAgent.Session()
     private var codeBusy = false
+    private var codeMode = CodeAgent.ACCEPT
+    private var codePending: java.util.concurrent.CompletableFuture<Boolean>? = null
 
     private fun showCodeScreen() {
         val dlg = fullDlg()
@@ -2191,7 +2193,7 @@ class MainActivity : Activity() {
 
         fun intro() {
             list.addView(TextView(this).apply {
-                text = "Ask for a change in your app's code.\n\nFor example: \"Make the Clawd character dance\" or \"Add a new button in Settings\"."
+                text = "Ask for a change in your app's code.\n\nFor example: \"Make the Clawd character dance\" or \"Add a new button in Settings\".\n\nType /plan to only plan, /ask to approve each edit, /clear to start over."
                 textSize = 15f; setTextColor(Color.parseColor("#9AA0A6")); gravity = Gravity.CENTER; setLineSpacing(0f, 1.3f)
                 setPadding(dp(8), dp(120), dp(8), dp(20))
             })
@@ -2215,40 +2217,102 @@ class MainActivity : Activity() {
         header.addView(menu, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(12); bottomMargin = dp(10) })
         header.addView(TextView(this).apply { text = "Code"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        val newChat = icon(1, 40) {
-            if (!codeBusy) {
-                codeSession = CodeAgent.Session()
-                list.removeAllViews(); intro()
+        fun newChat() {
+            if (codeBusy) return
+            codeSession = CodeAgent.Session()
+            list.removeAllViews(); intro()
+        }
+        val newBtn = icon(1, 40) { newChat() }
+        newBtn.background = oval("#1A1A1A")
+        header.addView(newBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(16); bottomMargin = dp(10) })
+        root.addView(header, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
+
+        // permission mode chip, jaise Claude Code: tap karke Accept edits / Ask before edits / Plan mode badlo
+        val modeChip = TextView(this).apply {
+            text = CodeAgent.modeName(codeMode) + "  ▾"; textSize = 13f; setTextColor(Color.parseColor("#C8C8CC"))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(Color.parseColor("#1A1A1A")); setStroke(dp(1), Color.parseColor("#2A2A2A")) }
+            setOnClickListener {
+                if (!codeBusy) {
+                    codeMode = (codeMode + 1) % 3
+                    text = CodeAgent.modeName(codeMode) + "  ▾"
+                }
             }
         }
-        newChat.background = oval("#1A1A1A")
-        header.addView(newChat, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(16); bottomMargin = dp(10) })
-        root.addView(header, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
 
         val input = EditText(this).apply {
             hint = "Describe a change or ask about your code"
             setHintTextColor(Color.parseColor("#A8A8B0")); setTextColor(Color.WHITE)
             textSize = 16f; background = null; maxLines = 4
         }
+
+        var sendIcon: IconView? = null
+        fun setBusyLook(busy: Boolean) {
+            val s = sendIcon ?: return
+            s.kind = if (busy) 46 else 4
+            s.tint = if (busy) Color.BLACK else Color.WHITE
+            s.background = oval(if (busy) "#F2F2F2" else "#2F6BFF")
+            s.invalidate()
+        }
+
+        fun addApprovalCard(path: String, f: java.util.concurrent.CompletableFuture<Boolean>) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#161616")); setStroke(dp(1), Color.parseColor("#2A2A2A")) }
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            card.addView(TextView(this).apply {
+                text = "Allow edit to $path?"; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.MONOSPACE
+            })
+            val row = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(10), 0, 0) }
+            fun btn(label: String, bg: String, fg: String, allow: Boolean) = TextView(this).apply {
+                text = label; textSize = 14f; setTextColor(Color.parseColor(fg)); setPadding(dp(16), dp(8), dp(16), dp(8))
+                background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.parseColor(bg)) }
+                setOnClickListener { f.complete(allow); list.removeView(card) }
+            }
+            row.addView(btn("Deny", "#1F1F1F", "#E8EAED", false), LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+            row.addView(btn("Allow", "#2F6BFF", "#FFFFFF", true))
+            card.addView(row)
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
+            toEnd()
+        }
+
         fun submit() {
             val t = input.text.toString().trim()
             if (t.isEmpty() || codeBusy) return
             input.text?.clear()
+            when (t.lowercase()) {
+                "/clear" -> { newChat(); return }
+                "/plan" -> { codeMode = CodeAgent.PLAN; modeChip.text = CodeAgent.modeName(codeMode) + "  ▾"; list.addView(codeAiText("Plan mode is on. I will only read the code and make a plan.", false)); toEnd(); return }
+                "/ask" -> { codeMode = CodeAgent.ASK; modeChip.text = CodeAgent.modeName(codeMode) + "  ▾"; list.addView(codeAiText("I will ask before every edit.", false)); toEnd(); return }
+                "/accept" -> { codeMode = CodeAgent.ACCEPT; modeChip.text = CodeAgent.modeName(codeMode) + "  ▾"; list.addView(codeAiText("Edits will be saved directly.", false)); toEnd(); return }
+            }
             codeBusy = true
+            setBusyLook(true)
             list.addView(codeUserBubble(t))
             val working = TextView(this).apply { text = "Working..."; textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(0, dp(8), 0, dp(8)) }
             list.addView(working)
             toEnd()
             val session = codeSession
+            val mode = codeMode
             val key = Keys.get(sp)
             kotlin.concurrent.thread {
-                val r = CodeAgent.run(session, sp, key, t) { step ->
-                    runOnUiThread {
-                        if (dlg.isShowing) { list.addView(codeStepCard(step), list.indexOfChild(working).coerceAtLeast(0)); toEnd() }
-                    }
-                }
+                val r = CodeAgent.run(session, sp, key, t, mode,
+                    approve = { path ->
+                        CodeAgent.waitForApproval { f ->
+                            codePending = f
+                            runOnUiThread { if (dlg.isShowing) addApprovalCard(path, f) }
+                        }
+                    },
+                    onStep = { step ->
+                        runOnUiThread {
+                            if (dlg.isShowing) { list.addView(codeStepCard(step), list.indexOfChild(working).coerceAtLeast(0)); toEnd() }
+                        }
+                    })
                 runOnUiThread {
                     codeBusy = false
+                    codePending = null
+                    setBusyLook(false)
                     if (!dlg.isShowing) return@runOnUiThread
                     list.removeView(working)
                     list.addView(codeAiText(r.error ?: r.text.ifBlank { "Done." }, r.error != null))
@@ -2256,7 +2320,10 @@ class MainActivity : Activity() {
                 }
             }
         }
-        val send = icon(4, 36) { submit() }
+        val send = icon(4, 36) {
+            if (codeBusy) { codeSession.stopped = true; codePending?.complete(false) } else submit()
+        }
+        sendIcon = send
         send.tint = Color.WHITE
         send.background = oval("#2F6BFF")
         val pill = LinearLayout(this).apply {
@@ -2271,6 +2338,8 @@ class MainActivity : Activity() {
         }
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), dp(16), dp(16))
+            addView(LinearLayout(this@MainActivity).apply { gravity = Gravity.START; addView(modeChip) },
+                LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
             addView(pill, LinearLayout.LayoutParams(-1, dp(48)))
         }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
