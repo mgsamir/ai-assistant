@@ -82,6 +82,7 @@ class IconView(ctx: Context) : View(ctx) {
             42 -> { c.drawLine(5f, 12.5f, 10f, 17.5f, p); c.drawLine(10f, 17.5f, 19f, 7f, p) }
             43 -> { c.drawLine(6f, 9f, 12f, 15f, p); c.drawLine(12f, 15f, 18f, 9f, p) }
             44 -> { c.drawLine(6f, 15f, 12f, 9f, p); c.drawLine(12f, 9f, 18f, 15f, p) }
+            90 -> { c.drawLine(4f, 7f, 20f, 7f, p); c.drawCircle(9f, 7f, 2.2f, p); c.drawLine(4f, 12f, 20f, 12f, p); c.drawCircle(15f, 12f, 2.2f, p); c.drawLine(4f, 17f, 20f, 17f, p); c.drawCircle(7f, 17f, 2.2f, p) }
             41 -> { c.drawLine(5f, 6f, 19f, 6f, p); c.drawLine(12f, 6f, 12f, 19f, p); c.drawLine(9f, 19f, 15f, 19f, p) }
             33 -> { c.drawRoundRect(RectF(4f, 9f, 15f, 20f), 2f, 2f, p); c.drawRoundRect(RectF(9f, 4f, 20f, 15f), 2f, 2f, p) }
             34 -> { c.save(); c.rotate(-45f, 12f, 12f); c.drawRoundRect(RectF(4f, 7f, 20f, 17f), 3f, 3f, p); c.drawLine(12f, 7f, 12f, 17f, p); c.restore() }
@@ -1734,6 +1735,101 @@ class MainActivity : Activity() {
         return dm.heightPixels
     }
 
+    // ---- sidebar ki chhoti helper cheezein ----
+    private fun sideRow(kind: Int, tint: String, label: String, onClick: () -> Unit): LinearLayout {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(12), dp(10), dp(12)) }
+        row.addView(IconView(this).apply { this.kind = kind; this.tint = Color.parseColor(tint) }, LinearLayout.LayoutParams(dp(26), dp(26)))
+        row.addView(TextView(this).apply { text = label; textSize = 16f; setTextColor(Color.parseColor("#E8EAED")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+        row.setOnClickListener { onClick() }
+        return row
+    }
+
+    private fun sideHeader(t: String): TextView = TextView(this).apply {
+        text = t; textSize = 13f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(dp(10), dp(18), 0, dp(6))
+    }
+
+    // ---- Customize: grouped rounded cards (screenshot jaisa), sab purane menu options yahin hain ----
+    private fun showCustomize() {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val dlg = fullDlg()
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30)) }
+        fun row(kind: Int, tint: String, label: String, value: String = "", onClick: () -> Unit): LinearLayout =
+            LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(14), dp(14))
+                addView(IconView(this@MainActivity).apply { this.kind = kind; this.tint = Color.parseColor(tint) }, LinearLayout.LayoutParams(dp(26), dp(26)))
+                addView(TextView(this@MainActivity).apply { text = label; textSize = 16f; setTextColor(Color.WHITE) },
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+                if (value.isNotEmpty()) addView(TextView(this@MainActivity).apply { text = value; textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")) })
+                addView(TextView(this@MainActivity).apply { text = "\u203A"; textSize = 22f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(dp(8), 0, 0, 0) })
+                setOnClickListener { onClick() }
+            }
+        fun card(vararg rows: View): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+            rows.forEachIndexed { i, r ->
+                addView(r)
+                if (i < rows.lastIndex) addView(View(this@MainActivity).apply { setBackgroundColor(Color.parseColor("#3C3C42")) },
+                    LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(58) })
+            }
+        }
+        fun group(v: View) = content.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) })
+
+        group(card(
+            row(90, "#2DD4BF", "Models") { dlg.dismiss(); showModelMenu() },
+            row(33, "#F59E0B", "Memory") { dlg.dismiss(); showMemory() },
+            row(44, "#60A5FA", "Voices") { dlg.dismiss(); showVoices() },
+            row(41, "#60A5FA", "Learning", if (p.getBoolean("learning_enabled", true)) "On" else "Off") { dlg.dismiss(); showLearningScreen() }
+        ))
+        val memSwitch = android.widget.Switch(this).apply {
+            isChecked = ChatMemory.enabled(p)
+            setOnCheckedChangeListener { _, on -> ChatMemory.setEnabled(p, on) }
+        }
+        val memRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(14), dp(10))
+            addView(TextView(this@MainActivity).apply { text = "Use chat memory"; textSize = 16f; setTextColor(Color.WHITE) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(memSwitch)
+        }
+        group(card(
+            memRow,
+            row(26, "#9AA0A6", "View chat memory") { dlg.dismiss(); showChatMemoryDialog() }
+        ))
+        group(card(
+            row(68, "#F472B6", "Access") { dlg.dismiss(); showAccess() },
+            row(30, "#34D399", "Usage") { dlg.dismiss(); showUsage() },
+            row(9, "#9AA0A6", "API keys and settings") { dlg.dismiss(); showSettings() },
+            row(26, "#9AA0A6", "Account") { dlg.dismiss(); showAccount() }
+        ))
+        val tools = mutableListOf<View>(
+            row(35, "#A78BFA", "Upgrades") { dlg.dismiss(); showUpgradesScreen() },
+            row(30, "#34D399", "Health check") { dlg.dismiss(); showHealthCheckScreen() },
+            row(20, "#F87171", "Security log") { dlg.dismiss(); showSecurityLog() },
+            row(68, "#F472B6", "Check an app") { dlg.dismiss(); showAppPicker() },
+            row(41, "#60A5FA", "Threat Library") { dlg.dismiss(); showThreatLibraryScreen() },
+            row(25, "#9AA0A6", "Test scripts") { dlg.dismiss(); showTestScriptsScreen() },
+            row(26, "#9AA0A6", "Chat history") { dlg.dismiss(); showChatHistory() }
+        )
+        if (ApkUpdate.isReadyToInstall(this, p)) tools.add(row(35, "#6EA8FF", "Update & Install") { dlg.dismiss(); ApkUpdate.installDownloaded(this, p) })
+        group(card(*tools.toTypedArray()))
+
+        val sv = ScrollView(this); sv.addView(content)
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1))
+        val topBar = FrameLayout(this)
+        topBar.setBackgroundColor(Color.BLACK)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
+        topBar.addView(TextView(this).apply { text = "Customize"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
+        dlg.setContentView(root)
+        dlg.show()
+    }
+
+    // ---- sidebar: naam + search, menu, Pinned, Chats, neeche New chat + profile ----
     private fun showDrawer() {
         if (drawerShown) return
         drawerShown = true
@@ -1756,127 +1852,79 @@ class MainActivity : Activity() {
         dref = dlg
         dlg.setOnDismissListener { drawerShown = false }
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val sp = getSharedPreferences("p", Context.MODE_PRIVATE)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(96), dp(20), dp(40))
-            setBackgroundColor(Color.parseColor("#0A0A0A"))
+            setPadding(dp(16), dp(44), dp(12), dp(20))
+            setBackgroundColor(Color.parseColor("#202124"))
         }
-        val rn = LinearLayout(this)
-        rn.gravity = Gravity.CENTER_VERTICAL
-        rn.setPadding(0, dp(14), 0, dp(14))
-        rn.addView(IconView(this).apply { kind = 1 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        rn.addView(TextView(this).apply { text = "New chat"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        rn.setOnClickListener { dlg.dismiss(); newChat() }
-        col.addView(rn)
-        val r = LinearLayout(this)
-        r.gravity = Gravity.CENTER_VERTICAL
-        r.setPadding(0, dp(14), 0, dp(14))
-        r.addView(IconView(this).apply { kind = 13 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        r.addView(TextView(this).apply { text = "Images"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        r.setOnClickListener { dlg.dismiss(); showImages() }
-        col.addView(r)
-        val r2 = LinearLayout(this)
-        r2.gravity = Gravity.CENTER_VERTICAL
-        r2.setPadding(0, dp(14), 0, dp(14))
-        r2.addView(IconView(this).apply { kind = 20 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        r2.addView(TextView(this).apply { text = "Security log"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        r2.setOnClickListener { dlg.dismiss(); showSecurityLog() }
-        col.addView(r2)
-        val r2b = LinearLayout(this)
-        r2b.gravity = Gravity.CENTER_VERTICAL
-        r2b.setPadding(0, dp(14), 0, dp(14))
-        r2b.addView(IconView(this).apply { kind = 68 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        r2b.addView(TextView(this).apply { text = "Check an app"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        r2b.setOnClickListener { dlg.dismiss(); showAppPicker() }
-        col.addView(r2b)
-        val r2c = LinearLayout(this)
-        r2c.gravity = Gravity.CENTER_VERTICAL
-        r2c.setPadding(0, dp(14), 0, dp(14))
-        r2c.addView(IconView(this).apply { kind = 41 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        r2c.addView(TextView(this).apply { text = "Upgrades"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        r2c.setOnClickListener { dlg.dismiss(); showUpgradesScreen() }
-        col.addView(r2c)
-        val r2d = LinearLayout(this)
-        r2d.gravity = Gravity.CENTER_VERTICAL
-        r2d.setPadding(0, dp(14), 0, dp(14))
-        r2d.addView(IconView(this).apply { kind = 30 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        r2d.addView(TextView(this).apply { text = "Health check"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        r2d.setOnClickListener { dlg.dismiss(); showHealthCheckScreen() }
-        col.addView(r2d)
-        val r2s = LinearLayout(this)
-        r2s.gravity = Gravity.CENTER_VERTICAL
-        r2s.setPadding(0, dp(14), 0, dp(14))
-        r2s.addView(IconView(this).apply { kind = 20 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        r2s.addView(TextView(this).apply { text = "Test scripts"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        r2s.setOnClickListener { dlg.dismiss(); showTestScriptsScreen() }
-        col.addView(r2s)
-        val r2e = LinearLayout(this)
-        r2e.gravity = Gravity.CENTER_VERTICAL
-        r2e.setPadding(0, dp(14), 0, dp(14))
-        r2e.addView(IconView(this).apply { kind = 41 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        r2e.addView(TextView(this).apply { text = "Learning"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        r2e.setOnClickListener { dlg.dismiss(); showLearningScreen() }
-        col.addView(r2e)
-        val r2f = LinearLayout(this)
-        r2f.gravity = Gravity.CENTER_VERTICAL
-        r2f.setPadding(0, dp(14), 0, dp(14))
-        r2f.addView(IconView(this).apply { kind = 41 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        r2f.addView(TextView(this).apply { text = "Threat Library"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        r2f.setOnClickListener { dlg.dismiss(); showThreatLibraryScreen() }
-        col.addView(r2f)
-        val r3 = LinearLayout(this)
-        r3.gravity = Gravity.CENTER_VERTICAL
-        r3.setPadding(0, dp(14), 0, dp(14))
-        r3.addView(IconView(this).apply { kind = 26 }, LinearLayout.LayoutParams(dp(48), dp(40)))
-        r3.addView(TextView(this).apply { text = "Chat history"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        r3.setOnClickListener { dlg.dismiss(); showChatHistory() }
-        col.addView(r3)
-        // Chat memory: ek switch (on/off) aur current chat ki memory dekhne/saaf karne ka option
-        val memPrefs = getSharedPreferences("p", Context.MODE_PRIVATE)
-        val rMem = LinearLayout(this)
-        rMem.gravity = Gravity.CENTER_VERTICAL
-        rMem.setPadding(0, dp(14), 0, dp(14))
-        rMem.addView(TextView(this).apply { text = "Use chat memory"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(TextView(this).apply { text = "Ai Assistant"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             LinearLayout.LayoutParams(0, -2, 1f))
-        rMem.addView(android.widget.Switch(this).apply {
-            isChecked = ChatMemory.enabled(memPrefs)
-            setOnCheckedChangeListener { _, on -> ChatMemory.setEnabled(memPrefs, on) }
+        val searchBtn = FrameLayout(this).apply {
+            background = oval("#303134")
+            addView(IconView(this@MainActivity).apply { kind = 31; tint = Color.WHITE }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            setOnClickListener { dlg.dismiss(); showChatHistory() }
+        }
+        top.addView(searchBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
+        col.addView(top, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        col.addView(sideRow(13, "#E8EAED", "Images") { dlg.dismiss(); showImages() })
+        col.addView(sideRow(41, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
+        col.addView(sideRow(90, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
+        col.addView(sideRow(30, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
+
+        // beech ka hissa scroll hota hai: Pinned, phir Chats
+        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val all = Chats.all(sp)
+        val pinned = all.filter { it.pin }
+        val recent = all.filter { !it.pin }.take(15)
+        fun chatRow(o: Chats.C): LinearLayout = sideRow(26, "#9AA0A6", o.title) {
+            val e = AssistantService.engine
+            if (e != null) {
+                Chats.setCur(sp, o.id)
+                e.loadChat(o.log)
+                rebuildChat(o.log)
+            }
+            dlg.dismiss()
+        }
+        if (pinned.isNotEmpty()) {
+            mid.addView(sideHeader("Pinned"))
+            pinned.take(5).forEach { mid.addView(chatRow(it)) }
+        }
+        mid.addView(sideHeader("Chats"))
+        if (recent.isEmpty()) mid.addView(TextView(this).apply {
+            text = "No chats yet"; textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(dp(10), dp(6), 0, dp(6))
         })
-        col.addView(rMem)
-        val rMemView = LinearLayout(this)
-        rMemView.gravity = Gravity.CENTER_VERTICAL
-        rMemView.setPadding(0, dp(14), 0, dp(14))
-        rMemView.addView(TextView(this).apply { text = "View chat memory"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        rMemView.setOnClickListener { dlg.dismiss(); showChatMemoryDialog() }
-        col.addView(rMemView)
-        // Self-update: build pura hone aur APK download hone ke baad hi ye button dikhta hai
-        if (ApkUpdate.isReadyToInstall(this, memPrefs)) {
-            val rUpd = LinearLayout(this)
-            rUpd.gravity = Gravity.CENTER_VERTICAL
-            rUpd.setPadding(0, dp(14), 0, dp(14))
-            rUpd.addView(TextView(this).apply { text = "Update & Install"; textSize = 19f; setTextColor(Color.parseColor("#6EA8FF")); typeface = Typeface.DEFAULT_BOLD },
-                LinearLayout.LayoutParams(0, -2, 1f))
-            rUpd.setOnClickListener { dlg.dismiss(); ApkUpdate.installDownloaded(this, memPrefs) }
-            col.addView(rUpd)
+        recent.forEach { mid.addView(chatRow(it)) }
+        mid.addView(sideRow(26, "#9AA0A6", "See all chats") { dlg.dismiss(); showChatHistory() })
+        col.addView(ScrollView(this).apply { addView(mid) }, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // neeche: New chat (neela pill) aur profile ka gol avatar
+        val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(12), 0, 0) }
+        val newBtn = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(22), dp(12))
+            background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(Color.parseColor("#3B6EF5")) }
+            addView(IconView(this@MainActivity).apply { kind = 1; tint = Color.WHITE }, LinearLayout.LayoutParams(dp(22), dp(22)))
+            addView(TextView(this@MainActivity).apply { text = "New chat"; textSize = 16f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+                LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
+            setOnClickListener { dlg.dismiss(); newChat() }
         }
-        // Smali ki entry menu se hata di (code showAppPicker() mein maujood hai, chahe to ek line mein wapas aa jaayegi)
+        bottom.addView(newBtn, LinearLayout.LayoutParams(0, -2, 1f))
+        val avatar = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#A855F7")) }
+            addView(TextView(this@MainActivity).apply { text = "AI"; textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+                FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            setOnClickListener { dlg.dismiss(); showProfile() }
+        }
+        bottom.addView(avatar, LinearLayout.LayoutParams(dp(50), dp(50)).apply { leftMargin = dp(10) })
+        col.addView(bottom, LinearLayout.LayoutParams(-1, -2))
+
         dlg.setContentView(col)
         dlg.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            setLayout((resources.displayMetrics.widthPixels * 0.50f).toInt(), realHeight())
+            setLayout((resources.displayMetrics.widthPixels * 0.80f).toInt(), realHeight())
             setGravity(Gravity.TOP or Gravity.START)
-            // upar status bar se neeche navigation bar tak poora bhare
             addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
             val lp = attributes
             lp.x = 0; lp.y = 0
