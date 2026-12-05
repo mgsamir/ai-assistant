@@ -558,6 +558,85 @@ class MainActivity : Activity() {
     private var lastRetryPill: View? = null
     private val ERR_RE = Regex("^(No response\\.|Invalid API key|Bad request|This key doesn't|Free limit reached|The model is busy|Error \\d+\\.|Search failed|Couldn't generate)")
 
+    private data class Seg(val code: Boolean, val lang: String, val body: String)
+
+    // ``` ke beech ka hissa code, baaki text -- ek ke baad ek list mein
+    private fun splitCodeBlocks(t: String): List<Seg> {
+        val out = mutableListOf<Seg>()
+        val buf = StringBuilder()
+        var inCode = false
+        var lang = ""
+        for (line in t.split("\n")) {
+            val s = line.trimStart()
+            if (s.startsWith("```")) {
+                if (!inCode) {
+                    out.add(Seg(false, "", buf.toString())); buf.clear()
+                    inCode = true; lang = s.removePrefix("```").trim()
+                } else {
+                    out.add(Seg(true, lang, buf.toString().trimEnd('\n'))); buf.clear()
+                    inCode = false
+                }
+            } else buf.append(line).append('\n')
+        }
+        if (inCode) out.add(Seg(true, lang, buf.toString().trimEnd('\n')))
+        else out.add(Seg(false, "", buf.toString()))
+        return out
+    }
+
+    // GitHub jaise rang: keyword, string, comment, number, function -- ek hi pass mein
+    private val CODE_KEYWORDS = setOf(
+        "fun", "val", "var", "class", "object", "interface", "return", "if", "else", "when", "for", "while", "do", "in", "is", "as",
+        "try", "catch", "finally", "throw", "import", "package", "new", "null", "true", "false", "this", "super", "private", "public",
+        "protected", "override", "static", "final", "void", "int", "long", "double", "float", "boolean", "char", "String", "const",
+        "let", "function", "def", "from", "with", "lambda", "yield", "async", "await", "switch", "case", "break", "continue", "default",
+        "export", "extends", "implements", "enum", "struct", "impl", "use", "mod", "pub", "match", "self", "None", "True", "False",
+        "and", "or", "not", "elif", "except", "raise", "pass", "echo", "sudo", "cd", "ls", "mkdir", "rm", "cp", "mv", "pip", "npm", "git"
+    )
+    private val CODE_TOKEN_RE = Regex(
+        "(//[^\\n]*|#[^\\n]*|/\\*[\\s\\S]*?\\*/)|(\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*')|(\\b\\d[\\d_.]*\\b)|(\\b[A-Za-z_]\\w*\\b)(?=\\s*\\()|(\\b[A-Za-z_]\\w*\\b)"
+    )
+    private fun highlightCode(code: String): CharSequence {
+        val sb = android.text.SpannableStringBuilder(code)
+        fun paint(st: Int, en: Int, hex: String) {
+            sb.setSpan(android.text.style.ForegroundColorSpan(Color.parseColor(hex)), st, en, 0)
+        }
+        for (m in CODE_TOKEN_RE.findAll(code)) {
+            val g = m.groups
+            val st = m.range.first; val en = m.range.last + 1
+            when {
+                g[1] != null -> paint(st, en, "#8B949E")
+                g[2] != null -> paint(st, en, "#A5D6FF")
+                g[3] != null -> paint(st, en, "#79C0FF")
+                g[4] != null -> paint(st, en, "#D2A8FF")
+                g[5] != null && m.value in CODE_KEYWORDS -> paint(st, en, "#FF7B72")
+            }
+        }
+        return sb
+    }
+
+    // code ka dabba: upar bhasha ka naam + copy button, neeche scroll ho sakne wala monospace code
+    private fun codeCard(lang: String, code: String): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#0D1117")); setStroke(dp(1), Color.parseColor("#30363D")) }
+        }
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(6), dp(6)); setBackgroundColor(Color.parseColor("#161B22")) }
+        head.addView(TextView(this).apply { text = lang.ifBlank { "Code" }; textSize = 12.5f; setTextColor(Color.parseColor("#8E8E96")) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(icon(8, 30) {
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("code", code))
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        })
+        card.addView(head)
+        card.addView(android.widget.HorizontalScrollView(this).apply {
+            addView(TextView(this@MainActivity).apply {
+                this.text = highlightCode(code); typeface = Typeface.MONOSPACE; textSize = 13f
+                setTextColor(Color.parseColor("#E6EDF3")); setPadding(dp(14), dp(10), dp(14), dp(14)); setTextIsSelectable(true)
+            })
+        })
+        return card
+    }
+
     private fun addAi(text: String, who: String = "") {
         lastExtraViews?.let { it.first.visibility = View.GONE; it.second.visibility = View.GONE }
         lastExtraViews = null
@@ -566,16 +645,19 @@ class MainActivity : Activity() {
         aurora?.stop()
         val myIdx = aiCount++
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val tv = TextView(this).apply {
-            this.text = styled(text)
-            textSize = 16.5f
-            setTextColor(Color.parseColor("#F2F2F2"))
-            setLineSpacing(0f, 1.3f)
-            setTextIsSelectable(true)
-            isFocusable = false
-            isFocusableInTouchMode = false
+        // jawab ke text aur code-blocks alag-alag: code ka apna dabba (naam + copy button), baaki text saaf
+        for (seg in splitCodeBlocks(text)) {
+            if (seg.code) box.addView(codeCard(seg.lang, seg.body), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8) })
+            else if (seg.body.isNotBlank()) box.addView(TextView(this).apply {
+                this.text = styled(seg.body.trim('\n'))
+                textSize = 16.5f
+                setTextColor(Color.parseColor("#F2F2F2"))
+                setLineSpacing(0f, 1.3f)
+                setTextIsSelectable(true)
+                isFocusable = false
+                isFocusableInTouchMode = false
+            })
         }
-        box.addView(tv)
         // jawab ki jagah gadbadi (network / limit / busy) aayi ho to saaf Retry button
         if (ERR_RE.containsMatchIn(text.trim())) {
             val pill = LinearLayout(this).apply {
@@ -2451,6 +2533,7 @@ class MainActivity : Activity() {
                     return
                 }
                 if (q.isNotBlank()) expanded.addAll(books.map { it.topic }) // searching opens the matching books
+                if (q.isNotBlank()) books.forEach { b -> b.chapters.forEach { expanded.add(b.topic + "\u0001" + it.source.ifBlank { "Other" }) } }
                 books.forEach { book ->
                     val isOpen = book.topic in expanded
                     val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
@@ -2460,37 +2543,54 @@ class MainActivity : Activity() {
                         LinearLayout.LayoutParams(0, -2, 1f))
                     row.addView(label("${book.chapters.size} ch.", 12.5f, "#6B6B70"))
                     val chapters = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, 0, dp(8)); visibility = if (isOpen) android.view.View.VISIBLE else android.view.View.GONE }
-                    book.chapters.forEachIndexed { i, e ->
-                        chapters.addView(label("${i + 1}. ${e.title}", 14f, "#FFFFFF", bold = true).apply { setPadding(0, dp(8), 0, dp(2)) })
-                        if (e.kind == "technique") chapters.addView(label("🛡 Defense note -- attack steps withheld, see below", 11.5f, "#E0A030"))
-                        chapters.addView(label(e.source, 12f, "#6B6B70"))
-                        chapters.addView(label(e.summary, 13f, "#B0B0B6"))
-                        if (e.summary.endsWith("…[condensed]")) chapters.addView(label("(shrunk over time to save space; full text kept in the archive)", 11.5f, "#6B6B70").apply {
-                            setOnClickListener {
-                                val full = KnowledgeLibrary.fromArchive(this@MainActivity, e.url)?.summary
-                                android.app.AlertDialog.Builder(this@MainActivity).setTitle(e.title)
-                                    .setMessage(full ?: "Original text not found in the archive.")
-                                    .setPositiveButton("Close", null).show()
-                            }
-                        })
-                        chapters.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
-                            setPadding(0, dp(4), 0, dp(4))
-                            setOnClickListener {
-                                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
-                                catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
-                            }
-                        })
-                        chapters.addView(label("Delete this note", 13f, "#FF6B6B").apply {
-                            setPadding(0, 0, 0, dp(10))
-                            setOnClickListener {
-                                android.app.AlertDialog.Builder(this@MainActivity).setTitle("Delete this note?").setMessage(e.title)
-                                    .setPositiveButton("Delete") { _, _ ->
-                                        KnowledgeLibrary.delete(this@MainActivity, e.url)
-                                        renderBooks(searchBox.text?.toString().orEmpty())
-                                    }
-                                    .setNegativeButton("Keep", null).show()
-                            }
-                        })
+                    // folder (topic) -> file (source) -> sessions (the notes from that source, numbered)
+                    book.chapters.groupBy { it.source.ifBlank { "Other" } }.forEach { (src, sessions) ->
+                        val fkey = book.topic + "\u0001" + src
+                        val fOpen = fkey in expanded
+                        val frow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(24), dp(8), 0, dp(8)) }
+                        frow.addView(TextView(this).apply { text = if (fOpen) "▾" else "▸"; setTextColor(Color.parseColor("#6EA8FF")); textSize = 13f },
+                            LinearLayout.LayoutParams(dp(18), -2))
+                        frow.addView(label("📄 " + src, 14f, "#FFFFFF", bold = true).apply { setPadding(dp(4), 0, 0, 0) },
+                            LinearLayout.LayoutParams(0, -2, 1f))
+                        frow.addView(label("${sessions.size} session" + (if (sessions.size == 1) "" else "s"), 12f, "#6B6B70"))
+                        val sessBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, 0, dp(6)); visibility = if (fOpen) android.view.View.VISIBLE else android.view.View.GONE }
+                        sessions.forEachIndexed { i, e ->
+                            sessBox.addView(label("Session ${i + 1}: ${e.title}", 14f, "#FFFFFF", bold = true).apply { setPadding(0, dp(8), 0, dp(2)) })
+                            if (e.kind == "technique") sessBox.addView(label("🛡 Defense note -- attack steps withheld, see below", 11.5f, "#E0A030"))
+                            sessBox.addView(label(e.summary, 13f, "#B0B0B6"))
+                            if (e.summary.endsWith("…[condensed]")) sessBox.addView(label("(shrunk over time to save space; full text kept in the archive)", 11.5f, "#6B6B70").apply {
+                                setOnClickListener {
+                                    val full = KnowledgeLibrary.fromArchive(this@MainActivity, e.url)?.summary
+                                    android.app.AlertDialog.Builder(this@MainActivity).setTitle(e.title)
+                                        .setMessage(full ?: "Original text not found in the archive.")
+                                        .setPositiveButton("Close", null).show()
+                                }
+                            })
+                            sessBox.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
+                                setPadding(0, dp(4), 0, dp(4))
+                                setOnClickListener {
+                                    try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
+                                    catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
+                                }
+                            })
+                            sessBox.addView(label("Delete this note", 13f, "#FF6B6B").apply {
+                                setPadding(0, 0, 0, dp(10))
+                                setOnClickListener {
+                                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Delete this note?").setMessage(e.title)
+                                        .setPositiveButton("Delete") { _, _ ->
+                                            KnowledgeLibrary.delete(this@MainActivity, e.url)
+                                            renderBooks(searchBox.text?.toString().orEmpty())
+                                        }
+                                        .setNegativeButton("Keep", null).show()
+                                }
+                            })
+                        }
+                        frow.setOnClickListener {
+                            if (fOpen) expanded.remove(fkey) else expanded.add(fkey)
+                            renderBooks(searchBox.text?.toString().orEmpty())
+                        }
+                        chapters.addView(frow)
+                        chapters.addView(sessBox)
                     }
                     row.setOnClickListener {
                         if (book.topic in expanded) expanded.remove(book.topic) else expanded.add(book.topic)
@@ -4296,6 +4396,23 @@ class MainActivity : Activity() {
         if (pendingImageText.isNotEmpty()) { if (CANCEL_RE.containsMatchIn(t)) pendingImageText = "" else if (pendAtt == null) pendMode = "image" }
         if (pendMode.isEmpty() && pendAtt == null && wantsImageGen(t)) pendMode = "image"
         lastImageGen = false
+        // YouTube link: Gemini khud video dekh kar jawab de (sirf typed sandesh; file ya photo ke saath nahi)
+        val ytUrl = YouTubeGemini.linkIn(t)
+        if (ytUrl != null && pendAtt == null && pendMode.isEmpty()) {
+            input.text?.clear()
+            showChat("Tum: $t")
+            val key = Keys.get(getSharedPreferences("p", Context.MODE_PRIVATE))
+            if (key.isEmpty()) { removePending(); addAi("Add your Gemini API key in Settings first."); return }
+            val q = t.replace(ytUrl, "").trim()
+            kotlin.concurrent.thread {
+                val ans = YouTubeGemini.answer(key, ytUrl, q)
+                runOnUiThread {
+                    removePending()
+                    addAi(ans ?: ("Could not watch the video. " + YouTubeGemini.lastErr))
+                }
+            }
+            return
+        }
         if (runSpecial(t)) { input.text?.clear(); return }
         val e = AssistantService.engine
         if (e == null) {

@@ -23,7 +23,12 @@ object AssistantModuleScreens {
             if (items.isEmpty()) cards.addView(TextView(context).apply { text = "No pending upgrades."; setTextColor(Color.WHITE) })
             items.forEach { item ->
                 val card = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 16); setBackgroundColor(0xff202027.toInt()) }
-                card.addView(TextView(context).apply { text = "${item.title}\nSource: ${item.source}\n\n${item.reason}\n\nWhat: ${item.description}\n\nRisk: ${item.risk}\n\nWhere: ${item.location}"; setTextColor(Color.WHITE) })
+                card.addView(TextView(context).apply {
+                    text = richText(context, "${item.title}\nSource: ${item.source}\n\n${item.reason}\n\nWhat: ${item.description}\n\nRisk: ${item.risk}\n\nWhere: ${item.location}")
+                    textSize = 15f; setTextColor(Color.parseColor("#E6E6EA")); setLinkTextColor(Color.parseColor("#6EA8FF"))
+                    setLineSpacing(0f, 1.3f); setPadding(0, 0, 0, dp(context, 10))
+                    movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                })
                 val actions = LinearLayout(context).apply { gravity = Gravity.END }
                 actions.addView(Button(context).apply { text = "Deny"; setOnClickListener { manager.deny(item.id); render(); refresh() } })
                 val approve = Button(context).apply { text = "Approve / create PR" }
@@ -44,7 +49,54 @@ object AssistantModuleScreens {
         render(); return root
     }
 
+    private val LABEL_RE = Regex("^(\\s*)([A-Z][A-Za-z ]{1,30}):")
+    private val URL_RE = Regex("https?://[^\\s)]+")
+    private val WARN_RE = Regex("could not be read|\\bRisk\\b")
+
+    private fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density).toInt()
+
+    /**
+     * Chat jaisa formatting: pehli line bada bold title, "Label:" bold aur rang mein, link tap karne par khulte hain,
+     * bullet lines indent ke saath, aur chetavni wale shabd amber rang mein.
+     */
+    fun richText(context: Context, raw: String): CharSequence {
+        val sb = android.text.SpannableStringBuilder()
+        val lines = raw.split("\n")
+        lines.forEachIndexed { idx, line ->
+            val st = sb.length
+            sb.append(line)
+            val en = sb.length
+            if (idx == 0 && line.isNotBlank()) {
+                sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), st, en, 0)
+                sb.setSpan(android.text.style.RelativeSizeSpan(1.12f), st, en, 0)
+                sb.setSpan(android.text.style.ForegroundColorSpan(Color.WHITE), st, en, 0)
+            }
+            LABEL_RE.find(line)?.let { m ->
+                val ls = st + m.groups[2]!!.range.first
+                val le = st + m.groups[2]!!.range.last + 2 // label + ":"
+                sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), ls, le, 0)
+                sb.setSpan(android.text.style.ForegroundColorSpan(Color.parseColor("#8FB4FF")), ls, le, 0)
+            }
+            val trimmed = line.trimStart()
+            if (trimmed.startsWith("\u2022") || trimmed.startsWith("- ")) {
+                sb.setSpan(android.text.style.LeadingMarginSpan.Standard(dp(context, 4), dp(context, 18)), st, en, 0)
+            }
+            URL_RE.findAll(line).forEach { m ->
+                sb.setSpan(android.text.style.URLSpan(m.value), st + m.range.first, st + m.range.last + 1, 0)
+            }
+            WARN_RE.findAll(line).forEach { m ->
+                sb.setSpan(android.text.style.ForegroundColorSpan(Color.parseColor("#E0A030")), st + m.range.first, st + m.range.last + 1, 0)
+            }
+            if (idx < lines.lastIndex) sb.append("\n")
+        }
+        return sb
+    }
+
     fun health(context: Context, report: SelfAuditor.Report): View = ScrollView(context).apply {
-        addView(TextView(context).apply { text = report.render(); setTextColor(Color.WHITE); setPadding(24, 16, 24, 16) })
+        addView(TextView(context).apply {
+            text = richText(context, report.render()); textSize = 15f; setTextColor(Color.parseColor("#E6E6EA"))
+            setLinkTextColor(Color.parseColor("#6EA8FF")); setLineSpacing(0f, 1.3f); setPadding(24, 16, 24, 16)
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        })
     }
 }
