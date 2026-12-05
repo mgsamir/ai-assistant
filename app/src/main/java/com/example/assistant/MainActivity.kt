@@ -82,7 +82,7 @@ class IconView(ctx: Context) : View(ctx) {
             42 -> { c.drawLine(5f, 12.5f, 10f, 17.5f, p); c.drawLine(10f, 17.5f, 19f, 7f, p) }
             43 -> { c.drawLine(6f, 9f, 12f, 15f, p); c.drawLine(12f, 15f, 18f, 9f, p) }
             44 -> { c.drawLine(6f, 15f, 12f, 9f, p); c.drawLine(12f, 9f, 18f, 15f, p) }
-            93 -> { c.drawLine(4f, 20f, 8f, 16f); c.drawLine(8f, 16f, 17f, 7f); c.drawLine(17f, 7f, 19f, 9f); c.drawLine(19f, 9f, 10f, 18f); c.drawLine(10f, 18f, 8f, 16f) }
+            93 -> { c.drawLine(4f, 20f, 8f, 16f, p); c.drawLine(8f, 16f, 17f, 7f, p); c.drawLine(17f, 7f, 19f, 9f, p); c.drawLine(19f, 9f, 10f, 18f, p); c.drawLine(10f, 18f, 8f, 16f, p) }
             92 -> { c.drawLine(8f, 6f, 3f, 12f, p); c.drawLine(3f, 12f, 8f, 18f, p); c.drawLine(16f, 6f, 21f, 12f, p); c.drawLine(21f, 12f, 16f, 18f, p); c.drawLine(13.5f, 5f, 10.5f, 19f, p) }
             90 -> { c.drawLine(4f, 7f, 20f, 7f, p); c.drawCircle(9f, 7f, 2.2f, p); c.drawLine(4f, 12f, 20f, 12f, p); c.drawCircle(15f, 12f, 2.2f, p); c.drawLine(4f, 17f, 20f, 17f, p); c.drawCircle(7f, 17f, 2.2f, p) }
             41 -> { c.drawLine(5f, 6f, 19f, 6f, p); c.drawLine(12f, 6f, 12f, 19f, p); c.drawLine(9f, 19f, 15f, 19f, p) }
