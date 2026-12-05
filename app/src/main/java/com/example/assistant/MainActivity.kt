@@ -1942,7 +1942,7 @@ class MainActivity : Activity() {
         popCard(dlg, card)
     }
 
-    private fun pickProjectForChat(p: SharedPreferences, chatId: String) {
+    private fun pickProjectForChat(p: android.content.SharedPreferences, chatId: String) {
         val list = Projects.all(p)
         val names = (list.map { it.name } + "+ New project").toTypedArray()
         fun attach(pid: String) {
