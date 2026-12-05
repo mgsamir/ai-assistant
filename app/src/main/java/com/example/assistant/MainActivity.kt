@@ -2524,49 +2524,12 @@ class MainActivity : Activity() {
         fun group(v: View) = content.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) })
 
         group(card(
-            row(90, "#2DD4BF", "Models") { dlg.dismiss(); showModelMenu() },
-            row(35, "#38BDF8", "Plugins", "Coming soon") { dlg.dismiss(); showComingSoon("Plugins", "Add extra abilities to the assistant. This feature is coming soon.") },
-            row(44, "#60A5FA", "Personality", "Coming soon") { dlg.dismiss(); showComingSoon("Personality", "Choose how the assistant talks and behaves. This feature is coming soon.") },
-            row(33, "#F59E0B", "Memory") { dlg.dismiss(); showMemory() },
-            row(44, "#60A5FA", "Voices") { dlg.dismiss(); showVoices() },
-            row(41, "#60A5FA", "Learning", if (p.getBoolean("learning_enabled", true)) "On" else "Off") { dlg.dismiss(); showLearningScreen() }
-        ))
-        val memSwitch = android.widget.Switch(this).apply {
-            isChecked = ChatMemory.enabled(p)
-            setOnCheckedChangeListener { _, on -> ChatMemory.setEnabled(p, on) }
-        }
-        val memRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(14), dp(10))
-            addView(TextView(this@MainActivity).apply { text = "Use chat memory"; textSize = 16f; setTextColor(Color.WHITE) }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(memSwitch)
-        }
-        group(card(
-            memRow,
-            row(26, "#9AA0A6", "View chat memory") { dlg.dismiss(); showChatMemoryDialog() }
-        ))
-        group(card(
             row(68, "#F472B6", "Email", "Coming soon") { dlg.dismiss(); showComingSoon("Email", "Connect your email so the assistant can read and draft messages. This feature is coming soon.") },
             row(41, "#F59E0B", "Calendar", "Coming soon") { dlg.dismiss(); showComingSoon("Calendar", "Connect your calendar to see and add events. This feature is coming soon.") },
             row(26, "#60A5FA", "Contacts", "Coming soon") { dlg.dismiss(); showComingSoon("Contacts", "Connect your contacts to call or message people by name. This feature is coming soon.") },
             row(20, "#A78BFA", "Passwords", "0 items") { dlg.dismiss(); showComingSoon("Passwords", "Store and fill passwords safely on this phone. This feature is coming soon.") }
         ))
-        group(card(
-            row(68, "#F472B6", "Access") { dlg.dismiss(); showAccess() },
-            row(30, "#34D399", "Usage") { dlg.dismiss(); showUsage() },
-            row(9, "#9AA0A6", "API keys and settings") { dlg.dismiss(); showSettings() },
-            row(26, "#9AA0A6", "Account") { dlg.dismiss(); showAccount() }
-        ))
-        val tools = mutableListOf<View>(
-            row(35, "#A78BFA", "Upgrades") { dlg.dismiss(); showUpgradesScreen() },
-            row(30, "#34D399", "Health check") { dlg.dismiss(); showHealthCheckScreen() },
-            row(20, "#F87171", "Security log") { dlg.dismiss(); showSecurityLog() },
-            row(68, "#F472B6", "Check an app") { dlg.dismiss(); showAppPicker() },
-            row(41, "#60A5FA", "Threat Library") { dlg.dismiss(); showThreatLibraryScreen() },
-            row(25, "#9AA0A6", "Test scripts") { dlg.dismiss(); showTestScriptsScreen() },
-            row(26, "#9AA0A6", "Chat history") { dlg.dismiss(); showChatHistory() }
-        )
-        if (ApkUpdate.isReadyToInstall(this, p)) tools.add(row(35, "#6EA8FF", "Update & Install") { dlg.dismiss(); ApkUpdate.installDownloaded(this, p) })
-        group(card(*tools.toTypedArray()))
+        if (ApkUpdate.isReadyToInstall(this, p)) group(card(row(35, "#6EA8FF", "Update & Install") { dlg.dismiss(); ApkUpdate.installDownloaded(this, p) }))
 
         val sv = ScrollView(this); sv.addView(content)
         root.addView(sv, FrameLayout.LayoutParams(-1, -1))
