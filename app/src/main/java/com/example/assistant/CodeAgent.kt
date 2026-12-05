@@ -227,9 +227,15 @@ PLAN MODE IS ON: do not change any file. Read and search the code, then reply wi
                     }
                 }
                 val msg = args.optString("message", "Code change")
+                // card par sirf wahi lines: jo file mein naye hain (puri file nahi)
+                val before = readOne(prefs, repo, path)
+                val oldSet = if (before.ok) before.text.lines().toHashSet() else emptySet()
+                val changedLines = content.lines().filter { it !in oldSet }
+                val shown = if (before.ok) changedLines.joinToString("\n") else content
                 val r = if (isAppRepo(repo)) GitHub.writeFile(prefs, path, content, msg) else RepoTools.writeFile(prefs, repo, path, content, msg)
                 if (r.ok) markWritten(session, repo, path)
-                onStep(Step("Edit", label + path, if (r.ok) (if (isAppRepo(repo)) "Saved on assistant-edits" else "Saved on the default branch") else r.text, code = content, ok = r.ok))
+                val okText = (if (isAppRepo(repo)) "Saved on assistant-edits" else "Saved on the default branch") + (if (before.ok) ". ${changedLines.size} lines changed" else ". New file")
+                onStep(Step("Edit", label + path, if (r.ok) okText else r.text, code = shown, ok = r.ok))
                 if (r.ok) r.text else "Save failed: " + r.text
             }
             "repo_delete_file" -> {
