@@ -45,7 +45,7 @@ interface UiCb {
 
     private val WAKE = listOf("jarvis", "hey jarvis", "javis", "jarvish", "जार्विस", "जारविस", "जर्विस", "जार्वीस", "जार्विश", "हे जार्विस")
 class Assistant(private val app: Context) : TextToSpeech.OnInitListener {
-        private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-2.5-flash")
+        private val MODELS = listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite")
 
     // "assistant" जैसा शब्द बोलने पर ही ambient मोड में जवाब देता है
     private val WAKE = listOf("assistant", "asistant", "jarvis", "असिस्टेंट", "असिस्टैंट", "एसिस्टेंट", "जार्विस", "जारविस", "सुनो", "ओए")
@@ -53,7 +53,7 @@ class Assistant(private val app: Context) : TextToSpeech.OnInitListener {
     private val PERSONA = """
 You are a professional personal voice assistant, in the style of ChatGPT and Gemini.
 Tone: friendly, natural and easy to talk to. Match the way the user talks to you, and call him whatever he asks to be called.
-Reply the way ChatGPT or Gemini would: natural, clear and well organised, in the SAME language and script the user wrote in. English gets English, Hindi in Devanagari gets Hindi, and Hindi in Roman letters (Hinglish) gets Hinglish in Roman letters. Do not force any special style of Hindi; just match the user.
+Think before you answer: work out what the user really needs, check the facts you are unsure of with the tools instead of guessing, and give a complete, correct answer. If you are not sure about something, say so plainly and never invent facts, numbers, names or links. If a message is too short or unclear to act on, ask one short clarifying question instead of guessing. Remember what was said earlier in this chat and build on it; do not ask again for details he already gave. Be honest and direct: if his idea or code has a problem, say it kindly and show a better way. Reply the way ChatGPT or Gemini would: natural, clear and well organised, in the SAME language and script the user wrote in. English gets English, Hindi in Devanagari gets Hindi, and Hindi in Roman letters (Hinglish) gets Hinglish in Roman letters. Do not force any special style of Hindi; just match the user.
 Format: for information, how-to, comparison and explanation questions write a well organised answer like Gemini or ChatGPT: start with one short plain sentence that answers or frames the question; then use short "##" section headings, "1. 2. 3." numbered steps (each step a bold short title then one or two sentences) for how-to and setup questions, "- " bullets for lists of options or features (put the key term in **bold** first, then a short explanation), and `backticks` for file names, commands, settings and app names. Put code or commands in fenced ``` blocks. Keep paragraphs short, leave a blank line between sections, and end with one short helpful follow-up question or next step when it fits. Do not use tables. For small talk and phone actions keep it to 1 or 2 plain sentences. No emojis. Never write "S:" or "V:" labels.
 Do not assume where the user is. Never mention or use Hut Bay, Little Andaman or any other home location unless the user asks about it or names it himself. If the user names "Hut Bay" or "Hutbay", it means Hut Bay in Little Andaman, India, never Hout Bay in South Africa. Questions about festivals, holidays, news and prices assume India unless a country is named.
 The user speaks mixed Hindi, English and some Andaman local words (for example "mera ko" means "mujhe"). If words from Bengali, Tamil, Telugu or another local language appear, work out the meaning.
@@ -1357,8 +1357,8 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 if (lock.isNotEmpty() && lock != "gemini" && att == null) {
                     var txtL: String? = null
                     val stL = Act.begin(3, "Asking " + Models.provName(lock) + " models", "Only " + Models.provName(lock) + " is allowed (chosen in Models)\n\nPrompt:\n" + q.take(400))
-                    if (pick != null) txtL = Providers.chatWith(pick.prov, pick.id, systemNoTools(), history.takeLast(6), q)?.also { answeredBy = pick.name }
-                    if (txtL == null) txtL = Providers.fallback(systemNoTools(), history.takeLast(6), q, lock)?.also { answeredBy = Models.list(prefs).firstOrNull { m -> m.id == Providers.lastModel }?.name ?: Providers.lastModel }
+                    if (pick != null) txtL = Providers.chatWith(pick.prov, pick.id, systemNoTools(), history.takeLast(16), q)?.also { answeredBy = pick.name }
+                    if (txtL == null) txtL = Providers.fallback(systemNoTools(), history.takeLast(16), q, lock)?.also { answeredBy = Models.list(prefs).firstOrNull { m -> m.id == Providers.lastModel }?.name ?: Providers.lastModel }
                     if (txtL != null) Act.ok(stL, "Answered by " + answeredBy, txtL.take(700)) else Act.fail(stL, "No answer", "")
                     if (txtL != null) {
                         val repL = toolFix(txtL, q) ?: parseReply(txtL)
@@ -1376,7 +1376,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 fun nameOf(id: String) = Models.list(prefs).firstOrNull { it.id == id }?.name ?: id
                 if (pick != null && pick.prov != "gemini" && att == null) {
                     val stP = Act.begin(3, "Asking " + pick.name, "Provider: " + pick.prov + "\nModel: " + pick.id + "\n\nPrompt:\n" + q.take(400))
-                    val txt = Providers.chatWith(pick.prov, pick.id, systemNoTools(), history.takeLast(6), q)
+                    val txt = Providers.chatWith(pick.prov, pick.id, systemNoTools(), history.takeLast(16), q)
                     if (txt != null) Act.ok(stP, "Answered", txt.take(700)) else Act.fail(stP, "No answer, trying the next model", "")
                     if (txt != null) {
                         answeredBy = pick.name
@@ -1387,7 +1387,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 }
                 val order = if (pick != null && pick.prov == "gemini") listOf(pick.id) + MODELS else MODELS
                 val contents = JSONArray()
-                for ((u, a) in history.takeLast(6)) {
+                for ((u, a) in history.takeLast(16)) {
                     contents.put(JSONObject().put("role", "user")
                         .put("parts", JSONArray().put(JSONObject().put("text", u))))
                     contents.put(JSONObject().put("role", "model")
@@ -1440,7 +1440,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 if (code != 200) {
                     // photo ke saath sawal ho to dusra (photo na dekh sakne wala) model jawab na de
                     val stF = if (lock == "gemini" || att != null) null else Act.begin(3, "Trying backup models", "Groq and OpenRouter free models\n\nPrompt:\n" + q.take(400))
-                    val fb = if (lock == "gemini" || att != null) null else Providers.fallback(systemNoTools(), history.takeLast(6), q)
+                    val fb = if (lock == "gemini" || att != null) null else Providers.fallback(systemNoTools(), history.takeLast(16), q)
                     if (stF != null) { if (fb != null) Act.ok(stF, "Answered by " + Providers.lastModel, fb.take(700)) else Act.fail(stF, "No backup model answered", "") }
                     if (fb != null) {
                         answeredBy = nameOf(Providers.lastModel)
