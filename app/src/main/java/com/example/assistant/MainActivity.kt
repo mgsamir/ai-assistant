@@ -557,7 +557,9 @@ class MainActivity : Activity() {
             voiceBtn.tint = Color.BLACK
             voiceBtn.background = oval("#F2F2F2")
         } else {
-            voiceBtn.kind = if (::input.isInitialized && !input.text.isNullOrBlank()) 4 else 3
+            // text ya photo/file jo attach hai, dono mein send (teer) dikhao; khali ho to orb
+            val hasContent = (::input.isInitialized && !input.text.isNullOrBlank()) || pendAtt != null
+            voiceBtn.kind = if (hasContent) 4 else 3
             voiceBtn.tint = Color.WHITE
             voiceBtn.background = oval("#4F8BFF")
         }
@@ -1272,6 +1274,14 @@ class MainActivity : Activity() {
         }
         input.hint = t
         if (::orbInput.isInitialized) orbInput.hint = t
+        refreshVoiceBtn()
+        if (::orbInput.isInitialized && ::sendBtn.isInitialized && ::micBtn.isInitialized && ::closeBtn.isInitialized) {
+            // orb wali bar: photo attach ho to send dikhe, mic/X chhup jaaye
+            val orbHas = !orbInput.text.isNullOrBlank() || pendAtt != null
+            sendBtn.visibility = if (orbHas) View.VISIBLE else View.GONE
+            micBtn.visibility = if (orbHas) View.GONE else View.VISIBLE
+            closeBtn.visibility = if (orbHas) View.GONE else View.VISIBLE
+        }
         if (!::chipRow.isInitialized) return
         if (pendAtt == null) pendBmp = null
         chipRow.removeAllViews()
@@ -5185,7 +5195,7 @@ class MainActivity : Activity() {
                 override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
                 override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
                 override fun afterTextChanged(e: android.text.Editable?) {
-                    val has = !e.isNullOrBlank()
+                    val has = !e.isNullOrBlank() || pendAtt != null
                     sendBtn.visibility = if (has) View.VISIBLE else View.GONE
                     micBtn.visibility = if (has) View.GONE else View.VISIBLE
                     closeBtn.visibility = if (has) View.GONE else View.VISIBLE
