@@ -4396,6 +4396,23 @@ class MainActivity : Activity() {
         if (pendingImageText.isNotEmpty()) { if (CANCEL_RE.containsMatchIn(t)) pendingImageText = "" else if (pendAtt == null) pendMode = "image" }
         if (pendMode.isEmpty() && pendAtt == null && wantsImageGen(t)) pendMode = "image"
         lastImageGen = false
+        // YouTube link: Gemini khud video dekh kar jawab de (sirf typed sandesh; file ya photo ke saath nahi)
+        val ytUrl = YouTubeGemini.linkIn(t)
+        if (ytUrl != null && pendAtt == null && pendMode.isEmpty()) {
+            input.text?.clear()
+            showChat("Tum: $t")
+            val key = Keys.get(getSharedPreferences("p", Context.MODE_PRIVATE))
+            if (key.isEmpty()) { removePending(); addAi("Add your Gemini API key in Settings first."); return }
+            val q = t.replace(ytUrl, "").trim()
+            kotlin.concurrent.thread {
+                val ans = YouTubeGemini.answer(key, ytUrl, q)
+                runOnUiThread {
+                    removePending()
+                    addAi(ans ?: ("Could not watch the video. " + YouTubeGemini.lastErr))
+                }
+            }
+            return
+        }
         if (runSpecial(t)) { input.text?.clear(); return }
         val e = AssistantService.engine
         if (e == null) {
