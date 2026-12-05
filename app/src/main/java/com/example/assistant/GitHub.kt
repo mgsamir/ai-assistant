@@ -133,6 +133,21 @@ object GitHub {
         return FileResult(true, "Saved \"$path\" to branch \"$BRANCH\".", sha = commitSha)
     }
 
+    // File ko assistant-edits branch se hatata hai (user ki permission ke baad hi CodeAgent ise chalata hai)
+    fun deleteFile(p: SharedPreferences, path: String, message: String): FileResult {
+        val token = token(p)
+        if (token.isEmpty()) return FileResult(false, "Add a GitHub token in Settings first.")
+        val err = ensureBranch(token)
+        if (err != null) return FileResult(false, err)
+        val (c0, b0) = api("/repos/$OWNER/$REPO/contents/${encPath(path)}?ref=$BRANCH", token)
+        if (c0 != 200) return FileResult(false, "File not found: $path")
+        val sha = JSONObject(b0).optString("sha")
+        val body = JSONObject().put("message", message.ifBlank { "Delete $path" }).put("sha", sha).put("branch", BRANCH)
+        val (code, resp) = api("/repos/$OWNER/$REPO/contents/${encPath(path)}", token, "DELETE", body)
+        if (code !in 200..200) return FileResult(false, "Delete failed ($code): " + resp.take(200))
+        return FileResult(true, "Deleted \"$path\" from branch \"$BRANCH\".")
+    }
+
     class BuildResult(val state: String, val runId: Long = 0L, val url: String = "")  // state: success / failure / timeout / none
 
     // isi commit ka GitHub Actions build poora hone tak check karte raho

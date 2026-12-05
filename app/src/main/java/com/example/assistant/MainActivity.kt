@@ -82,6 +82,8 @@ class IconView(ctx: Context) : View(ctx) {
             42 -> { c.drawLine(5f, 12.5f, 10f, 17.5f, p); c.drawLine(10f, 17.5f, 19f, 7f, p) }
             43 -> { c.drawLine(6f, 9f, 12f, 15f, p); c.drawLine(12f, 15f, 18f, 9f, p) }
             44 -> { c.drawLine(6f, 15f, 12f, 9f, p); c.drawLine(12f, 9f, 18f, 15f, p) }
+            93 -> { c.drawLine(4f, 20f, 8f, 16f, p); c.drawLine(8f, 16f, 17f, 7f, p); c.drawLine(17f, 7f, 19f, 9f, p); c.drawLine(19f, 9f, 10f, 18f, p); c.drawLine(10f, 18f, 8f, 16f, p) }
+            92 -> { c.drawLine(8f, 6f, 3f, 12f, p); c.drawLine(3f, 12f, 8f, 18f, p); c.drawLine(16f, 6f, 21f, 12f, p); c.drawLine(21f, 12f, 16f, 18f, p); c.drawLine(13.5f, 5f, 10.5f, 19f, p) }
             90 -> { c.drawLine(4f, 7f, 20f, 7f, p); c.drawCircle(9f, 7f, 2.2f, p); c.drawLine(4f, 12f, 20f, 12f, p); c.drawCircle(15f, 12f, 2.2f, p); c.drawLine(4f, 17f, 20f, 17f, p); c.drawCircle(7f, 17f, 2.2f, p) }
             41 -> { c.drawLine(5f, 6f, 19f, 6f, p); c.drawLine(12f, 6f, 12f, 19f, p); c.drawLine(9f, 19f, 15f, 19f, p) }
             33 -> { c.drawRoundRect(RectF(4f, 9f, 15f, 20f), 2f, 2f, p); c.drawRoundRect(RectF(9f, 4f, 20f, 15f), 2f, 2f, p) }
@@ -557,7 +559,9 @@ class MainActivity : Activity() {
             voiceBtn.tint = Color.BLACK
             voiceBtn.background = oval("#F2F2F2")
         } else {
-            voiceBtn.kind = if (::input.isInitialized && !input.text.isNullOrBlank()) 4 else 3
+            // text ya photo/file jo attach hai, dono mein send (teer) dikhao; khali ho to orb
+            val hasContent = (::input.isInitialized && !input.text.isNullOrBlank()) || pendAtt != null
+            voiceBtn.kind = if (hasContent) 4 else 3
             voiceBtn.tint = Color.WHITE
             voiceBtn.background = oval("#4F8BFF")
         }
@@ -624,6 +628,11 @@ class MainActivity : Activity() {
     }
 
     // code ka dabba: upar bhasha ka naam + copy button, neeche scroll ho sakne wala monospace code
+    private fun copyCode(code: String) {
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("code", code))
+        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+    }
+
     private fun codeCard(lang: String, code: String): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -632,18 +641,47 @@ class MainActivity : Activity() {
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(6), dp(6)); setBackgroundColor(Color.parseColor("#161B22")) }
         head.addView(TextView(this).apply { text = lang.ifBlank { "Code" }; textSize = 12.5f; setTextColor(Color.parseColor("#8E8E96")) },
             LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(icon(8, 30) {
-            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("code", code))
-            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        head.addView(TextView(this).apply {
+            text = "Expand"; textSize = 12.5f; setTextColor(Color.parseColor("#8FB4FF")); setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnClickListener { showCodeFull(lang, code) }
         })
+        head.addView(icon(8, 30) { copyCode(code) })
         card.addView(head)
-        card.addView(android.widget.HorizontalScrollView(this).apply {
-            addView(TextView(this@MainActivity).apply {
-                this.text = highlightCode(code); typeface = Typeface.MONOSPACE; textSize = 13f
-                setTextColor(Color.parseColor("#E6EDF3")); setPadding(dp(14), dp(10), dp(14), dp(14)); setTextIsSelectable(true)
-            })
-        })
+        card.addView(codeBody(code, 13f))
         return card
+    }
+
+    // line numbers (GitHub jaisi) + code; dono saath scroll hote hain
+    private fun codeBody(code: String, size: Float): View {
+        val lines = code.lines()
+        val nums = TextView(this).apply {
+            text = lines.indices.joinToString("\n") { (it + 1).toString() }
+            typeface = Typeface.MONOSPACE; textSize = size; setTextColor(Color.parseColor("#6E7681")); gravity = Gravity.END
+            setPadding(dp(12), dp(10), dp(10), dp(14))
+        }
+        val body = TextView(this).apply {
+            this.text = highlightCode(code); typeface = Typeface.MONOSPACE; textSize = size
+            setTextColor(Color.parseColor("#E6EDF3")); setPadding(dp(10), dp(10), dp(14), dp(14)); setTextIsSelectable(true)
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; addView(nums); addView(body) }
+        return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = true; addView(row) }
+    }
+
+    // Expand: poora code bade font mein full screen par
+    private fun showCodeFull(lang: String, code: String) {
+        val dlg = fullDlg()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#0D1117")) }
+        val top = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#161B22")) }
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        top.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(12); bottomMargin = dp(10) })
+        top.addView(TextView(this).apply { text = lang.ifBlank { "Code" }; textSize = 16f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        top.addView(icon(8, 40) { copyCode(code) }, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(12); bottomMargin = dp(10) })
+        root.addView(top, LinearLayout.LayoutParams(-1, dp(72)))
+        root.addView(ScrollView(this).apply { addView(codeBody(code, 14f)) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        dlg.setContentView(root)
+        dlg.show()
     }
 
     private fun addAi(text: String, who: String = "") {
@@ -1272,6 +1310,14 @@ class MainActivity : Activity() {
         }
         input.hint = t
         if (::orbInput.isInitialized) orbInput.hint = t
+        refreshVoiceBtn()
+        if (::orbInput.isInitialized && ::sendBtn.isInitialized && ::micBtn.isInitialized && ::closeBtn.isInitialized) {
+            // orb wali bar: photo attach ho to send dikhe, mic/X chhup jaaye
+            val orbHas = !orbInput.text.isNullOrBlank() || pendAtt != null
+            sendBtn.visibility = if (orbHas) View.VISIBLE else View.GONE
+            micBtn.visibility = if (orbHas) View.GONE else View.VISIBLE
+            closeBtn.visibility = if (orbHas) View.GONE else View.VISIBLE
+        }
         if (!::chipRow.isInitialized) return
         if (pendAtt == null) pendBmp = null
         chipRow.removeAllViews()
@@ -2165,6 +2211,249 @@ class MainActivity : Activity() {
     }
 
     // ---- jo feature abhi nahi bana, uski jagah saaf "Coming soon" page ----
+    // ---------- Code screen: Claude Code jaisa; free Gemini model + apne GitHub repo par ----------
+    private var codeSession = CodeAgent.Session()
+    private var codeBusy = false
+    private var codeMode = CodeAgent.ACCEPT
+    private var codePending: java.util.concurrent.CompletableFuture<Boolean>? = null
+
+    private fun showCodeScreen() {
+        val dlg = fullDlg()
+        // keyboard khulne par poori screen chhoti ho, taaki text box upar rahe
+        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        if (Build.VERSION.SDK_INT >= 30) dlg.window?.setDecorFitsSystemWindows(true)
+        val sp = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
+
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(16)) }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(list) }
+        fun toEnd() { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } }
+
+        fun intro() {
+            list.addView(TextView(this).apply {
+                text = "Ask for a change in your app's code.\n\nFor example: \"Make the Clawd character dance\" or \"Add a new button in Settings\".\n\nType /plan to only plan, /ask to approve each edit, /clear to start over."
+                textSize = 15f; setTextColor(Color.parseColor("#9AA0A6")); gravity = Gravity.CENTER; setLineSpacing(0f, 1.3f)
+                setPadding(dp(8), dp(120), dp(8), dp(20))
+            })
+        }
+
+        // purani baatein dobara dikhao (function calls chhod kar, sirf user / AI ke text)
+        val old = codeSession.contents
+        if (old.length() == 0) intro()
+        for (i in 0 until old.length()) {
+            val c = old.getJSONObject(i)
+            val parts = c.optJSONArray("parts") ?: continue
+            val txt = StringBuilder()
+            for (j in 0 until parts.length()) { val p = parts.getJSONObject(j); if (p.has("text")) txt.append(p.getString("text")) }
+            if (txt.isBlank()) continue
+            list.addView(if (c.optString("role") == "user") codeUserBubble(txt.toString()) else codeAiText(txt.toString(), false))
+        }
+
+        val header = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val menu = icon(0, 40) { dlg.dismiss(); showDrawer() }
+        menu.tint = Color.WHITE
+        header.addView(menu, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(12); bottomMargin = dp(10) })
+        header.addView(TextView(this).apply { text = "Code"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        fun newChat() {
+            if (codeBusy) { Toast.makeText(this, "Wait until the current task finishes", Toast.LENGTH_SHORT).show(); return }
+            codeSession = CodeAgent.Session()
+            list.removeAllViews(); intro()
+            Toast.makeText(this, "New chat started", Toast.LENGTH_SHORT).show()
+        }
+        val newBtn = icon(93, 40) { newChat() }
+        newBtn.background = oval("#1A1A1A")
+        header.addView(newBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(16); bottomMargin = dp(10) })
+        root.addView(header, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
+
+        // permission mode chip, jaise Claude Code: tap karke Accept edits / Ask before edits / Plan mode badlo
+        val modeChip = TextView(this).apply {
+            text = CodeAgent.modeName(codeMode) + "  ▾"; textSize = 13f; setTextColor(Color.parseColor("#C8C8CC"))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(Color.parseColor("#1A1A1A")); setStroke(dp(1), Color.parseColor("#2A2A2A")) }
+        }
+        modeChip.setOnClickListener {
+            if (codeBusy) return@setOnClickListener
+            val pm = android.widget.PopupMenu(this, modeChip)
+            listOf(CodeAgent.ACCEPT, CodeAgent.ASK, CodeAgent.PLAN).forEach { m ->
+                pm.menu.add(0, m, m, (if (m == codeMode) "\u2713  " else "     ") + CodeAgent.modeName(m))
+            }
+            pm.setOnMenuItemClickListener { item ->
+                codeMode = item.itemId
+                modeChip.text = CodeAgent.modeName(codeMode) + "  \u25BE"
+                true
+            }
+            pm.show()
+        }
+
+        val input = EditText(this).apply {
+            hint = "Describe a change or ask about your code"
+            setHintTextColor(Color.parseColor("#A8A8B0")); setTextColor(Color.WHITE)
+            textSize = 16f; background = null; maxLines = 4
+        }
+
+        var sendIcon: IconView? = null
+        fun setBusyLook(busy: Boolean) {
+            val s = sendIcon ?: return
+            s.kind = if (busy) 46 else 4
+            s.tint = if (busy) Color.BLACK else Color.WHITE
+            s.background = oval(if (busy) "#F2F2F2" else "#2F6BFF")
+            s.invalidate()
+        }
+
+        fun addApprovalCard(path: String, f: java.util.concurrent.CompletableFuture<Boolean>) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#161616")); setStroke(dp(1), Color.parseColor("#2A2A2A")) }
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            card.addView(TextView(this).apply {
+                text = path; textSize = 14f; setTextColor(Color.WHITE)
+            })
+            val row = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(10), 0, 0) }
+            fun btn(label: String, bg: String, fg: String, allow: Boolean) = TextView(this).apply {
+                text = label; textSize = 14f; setTextColor(Color.parseColor(fg)); setPadding(dp(16), dp(8), dp(16), dp(8))
+                background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.parseColor(bg)) }
+                setOnClickListener { f.complete(allow); list.removeView(card) }
+            }
+            row.addView(btn("Deny", "#1F1F1F", "#E8EAED", false), LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+            row.addView(btn("Allow", "#2F6BFF", "#FFFFFF", true))
+            card.addView(row)
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
+            toEnd()
+        }
+
+        fun submit() {
+            val t = input.text.toString().trim()
+            if (t.isEmpty() || codeBusy) return
+            input.text?.clear()
+            when (t.lowercase()) {
+                "/clear" -> { newChat(); return }
+                "/plan" -> { codeMode = CodeAgent.PLAN; modeChip.text = CodeAgent.modeName(codeMode) + "  ▾"; list.addView(codeAiText("Plan mode is on. I will only read the code and make a plan.", false)); toEnd(); return }
+                "/ask" -> { codeMode = CodeAgent.ASK; modeChip.text = CodeAgent.modeName(codeMode) + "  ▾"; list.addView(codeAiText("I will ask before every edit.", false)); toEnd(); return }
+                "/accept" -> { codeMode = CodeAgent.ACCEPT; modeChip.text = CodeAgent.modeName(codeMode) + "  ▾"; list.addView(codeAiText("Edits will be saved directly.", false)); toEnd(); return }
+            }
+            codeBusy = true
+            setBusyLook(true)
+            list.addView(codeUserBubble(t))
+            val working = TextView(this).apply { text = "Working..."; textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(0, dp(8), 0, dp(8)) }
+            list.addView(working)
+            toEnd()
+            val session = codeSession
+            val mode = codeMode
+            val key = Keys.get(sp)
+            kotlin.concurrent.thread {
+                val r = CodeAgent.run(session, sp, key, t, mode,
+                    approve = { path ->
+                        CodeAgent.waitForApproval { f ->
+                            codePending = f
+                            runOnUiThread { if (dlg.isShowing) addApprovalCard(path, f) }
+                        }
+                    },
+                    onStep = { step ->
+                        runOnUiThread {
+                            if (dlg.isShowing) { list.addView(codeStepCard(step), list.indexOfChild(working).coerceAtLeast(0)); toEnd() }
+                        }
+                    })
+                runOnUiThread {
+                    codeBusy = false
+                    codePending = null
+                    setBusyLook(false)
+                    if (!dlg.isShowing) return@runOnUiThread
+                    list.removeView(working)
+                    list.addView(codeAiText(r.error ?: r.text.ifBlank { "Done." }, r.error != null))
+                    toEnd()
+                }
+            }
+        }
+        val send = icon(4, 36) {
+            if (codeBusy) { codeSession.stopped = true; codePending?.complete(false) } else submit()
+        }
+        sendIcon = send
+        send.tint = Color.WHITE
+        send.background = oval("#2F6BFF")
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE; cornerRadius = dp(22).toFloat()
+                setColor(Color.parseColor("#1A1A1A")); setStroke(dp(1), Color.parseColor("#262626"))
+            }
+            setPadding(dp(14), 0, dp(8), 0)
+            addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(send, LinearLayout.LayoutParams(dp(36), dp(36)).apply { leftMargin = dp(6) })
+        }
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), dp(16), dp(16))
+            addView(LinearLayout(this@MainActivity).apply { gravity = Gravity.START; addView(modeChip) },
+                LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
+            addView(pill, LinearLayout.LayoutParams(-1, dp(48)))
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(bottom, LinearLayout.LayoutParams(-1, -2))
+        dlg.setContentView(root)
+        dlg.show()
+        toEnd()
+    }
+
+    private fun codeUserBubble(t: String): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(6)) }
+        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 0.25f))
+        row.addView(TextView(this).apply {
+            text = t; textSize = 16f; setTextColor(Color.WHITE); setPadding(dp(14), dp(10), dp(14), dp(10)); setLineSpacing(0f, 1.2f)
+            background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.parseColor("#1F1F1F")) }
+        }, LinearLayout.LayoutParams(0, -2, 0.75f))
+        return row
+    }
+
+    private fun codeAiText(t: String, error: Boolean): View = TextView(this).apply {
+        text = t; textSize = 15f; setLineSpacing(0f, 1.3f); setTextIsSelectable(true)
+        setTextColor(Color.parseColor(if (error) "#F28B82" else "#E8EAED"))
+        setPadding(0, dp(10), 0, dp(10))
+    }
+
+    private fun codeStepCard(s: CodeAgent.Step): View {
+        val line = "#2A2A2A"
+        fun divider() = View(this).apply { setBackgroundColor(Color.parseColor(line)) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#161616")); setStroke(dp(1), Color.parseColor(line)) }
+        }
+        // "Grep  claw|crab"  /  "Read  src/...": label bold serif, path monospace, jaise Claude Code
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        head.addView(TextView(this@MainActivity).apply {
+            text = s.kind; textSize = 17f; setTextColor(Color.WHITE); typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(dp(70), -2))
+        head.addView(TextView(this@MainActivity).apply {
+            text = s.title; textSize = 13f; typeface = Typeface.MONOSPACE; setTextColor(Color.parseColor("#C8C8CC"))
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(head)
+        if (s.detail.isNotEmpty() && (s.code.isEmpty() || !s.ok)) {
+            box.addView(divider(), LinearLayout.LayoutParams(-1, dp(1)))
+            box.addView(TextView(this).apply {
+                text = s.detail; textSize = 12f; setTextColor(Color.parseColor(if (s.ok) "#9AA0A6" else "#F28B82"))
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            })
+        }
+        if (s.code.isNotEmpty()) {
+            box.addView(divider(), LinearLayout.LayoutParams(-1, dp(1)))
+            val lines = s.code.lines()
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#0F2418")); setPadding(0, dp(6), 0, dp(6)) }
+            lines.take(12).forEachIndexed { i, l ->
+                col.addView(TextView(this@MainActivity).apply {
+                    text = "+${i + 1}  $l"; typeface = Typeface.MONOSPACE; textSize = 12f; setTextColor(Color.parseColor("#7EE787"))
+                    setPadding(dp(14), dp(2), dp(14), dp(2)); setBackgroundColor(Color.parseColor("#0F2418"))
+                })
+            }
+            if (lines.size > 12) col.addView(TextView(this).apply {
+                text = "… ${lines.size - 12} more lines"; textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(Color.parseColor("#7A9A84"))
+                setPadding(dp(14), dp(4), dp(14), dp(2))
+            })
+            box.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(col) })
+        }
+        return LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) }) }
+    }
+
     private fun showComingSoon(title: String, text: String) {
         val dlg = fullDlg()
         val root = FrameLayout(this)
@@ -2336,6 +2625,7 @@ class MainActivity : Activity() {
         col.addView(sideRow(41, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
         col.addView(sideRow(90, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
         col.addView(sideRow(41, "#E8EAED", "Projects") { dlg.dismiss(); showProjects() })
+        col.addView(sideRow(92, "#E8EAED", "Code") { dlg.dismiss(); showCodeScreen() })
         col.addView(sideRow(30, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
         col.addView(sideRow(30, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
 
@@ -5185,7 +5475,7 @@ class MainActivity : Activity() {
                 override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
                 override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
                 override fun afterTextChanged(e: android.text.Editable?) {
-                    val has = !e.isNullOrBlank()
+                    val has = !e.isNullOrBlank() || pendAtt != null
                     sendBtn.visibility = if (has) View.VISIBLE else View.GONE
                     micBtn.visibility = if (has) View.GONE else View.VISIBLE
                     closeBtn.visibility = if (has) View.GONE else View.VISIBLE
