@@ -2453,7 +2453,7 @@ class MainActivity : Activity() {
         sv.addView(tv)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(0, dp(96), 0, 0)
+        col.setPadding(0, dp(72), 0, 0)
         val btns = LinearLayout(this)
         btns.setPadding(dp(16), 0, dp(16), dp(8))
         fun btn(txt: String, onC: () -> Unit) = TextView(this).apply {
@@ -2494,7 +2494,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = label; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
         val stopDots = loadingDots(tv)
@@ -2512,11 +2512,11 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(16), dp(96), dp(16), dp(30))
+        content.setPadding(dp(16), dp(72), dp(16), dp(30))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2524,7 +2524,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Check an app"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         val pm = packageManager
         val apps = try {
             pm.getInstalledApplications(0).filter { it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0 || it.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0 }
@@ -2569,11 +2569,11 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val body = LinearLayout(this)
         body.orientation = LinearLayout.VERTICAL
-        body.setPadding(dp(12), dp(96), dp(12), dp(24))
+        body.setPadding(dp(12), dp(72), dp(12), dp(24))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(body)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val title = TextView(this).apply { textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.START }
         var cur = ""
         var viewing: String? = null
@@ -2591,7 +2591,7 @@ class MainActivity : Activity() {
         back.background = oval("#1A1A1A")
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(title, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(68); rightMargin = dp(16); bottomMargin = dp(20) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setOnKeyListener { _, k, ev -> if (k == android.view.KeyEvent.KEYCODE_BACK && ev.action == android.view.KeyEvent.ACTION_UP) { goBack(); true } else false }
 
         fun pill(txt: String, onC: () -> Unit) = TextView(this).apply {
@@ -2742,7 +2742,7 @@ class MainActivity : Activity() {
         rebuild()
         val sv = ScrollView(this); sv.addView(content)
         // Top bar (88dp) ke neeche se shuru karo, taaki pehli lines bar ke peechhe chhup na jaayein
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2750,7 +2750,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Upgrades"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
     }
@@ -2786,7 +2786,7 @@ class MainActivity : Activity() {
         val dlg = fullDlg()
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(24)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(24)) }
 
         fun label(text: String, size: Float = 15f, color: String = "#FFFFFF") = TextView(this).apply {
             this.text = text; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
@@ -2849,7 +2849,7 @@ class MainActivity : Activity() {
         }
         render()
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2857,7 +2857,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Test scripts"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
     }
@@ -2899,7 +2899,7 @@ class MainActivity : Activity() {
         val dlg = fullDlg()
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30)) }
         fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
             text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
             if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -2925,7 +2925,7 @@ class MainActivity : Activity() {
         }
         if (entries.isEmpty()) content.addView(label("No entries yet.", color = "#8E8E96"))
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2933,7 +2933,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Threat Library"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
     }
@@ -2944,7 +2944,7 @@ class MainActivity : Activity() {
         val dlg = fullDlg()
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30)) }
         fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
             text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
             if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -3120,7 +3120,7 @@ class MainActivity : Activity() {
         }
         render()
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -3128,7 +3128,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Learning"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
     }
@@ -3142,11 +3142,11 @@ class MainActivity : Activity() {
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30))
             addView(TextView(this@MainActivity).apply { text = "Running self-audit..."; setTextColor(Color.parseColor("#8E8E96")); textSize = 15f })
         }
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -3154,7 +3154,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Health check"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
         Thread {
@@ -3180,11 +3180,11 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(16), dp(96), dp(16), dp(30))
+        content.setPadding(dp(16), dp(72), dp(16), dp(30))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -3192,7 +3192,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Security log"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
 
         val list = Security.logs(getSharedPreferences("p", Context.MODE_PRIVATE))
         if (list.isEmpty()) {
@@ -3352,11 +3352,11 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(16), dp(96), dp(16), dp(170))
+        content.setPadding(dp(16), dp(72), dp(16), dp(170))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
 
         var tab = 0
         var busyImg = false
@@ -3372,7 +3372,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Images"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setOnKeyListener { _, k, ev ->
             if (k == android.view.KeyEvent.KEYCODE_BACK && ev.action == android.view.KeyEvent.ACTION_UP && tab == 3) { tab = 0; render(); true } else false
         }
@@ -5278,7 +5278,7 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = false
             visibility = View.GONE
             // Upar ke control (topRow) aur neeche ke control (bottomRow, status) ke neeche se hi messages dikhein
-            setPadding(dp(16), dp(96), dp(16), dp(220))
+            setPadding(dp(16), dp(72), dp(16), dp(220))
             clipToPadding = false
             addView(orbList, ViewGroup.LayoutParams(-1, -2))
         }
