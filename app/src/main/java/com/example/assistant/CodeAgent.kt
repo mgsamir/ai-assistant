@@ -144,6 +144,37 @@ PLAN MODE IS ON: do not change any file. Read and search the code, then reply wi
         return r.isEmpty() || r == "ai-assistant" || r == "mgsamir/ai-assistant"
     }
 
+    /** Ek file badalne se pehle ka check: pehle padhi ho, bada hissa hatna ho to permission. Code screen aur main assistant dono yahi use karte hain. */
+    sealed class Guard {
+        object Ok : Guard()
+        class Refuse(val msg: String) : Guard()
+        class Ask(val question: String) : Guard()
+    }
+
+    fun isAppRepoName(repo: String): Boolean = isAppRepo(repo)
+
+    fun markWritten(session: Session, repo: String, path: String) { session.readFiles.add(keyOf(repo, path)) }
+
+    fun checkWrite(prefs: SharedPreferences, session: Session, repo: String, path: String, content: String): Guard {
+        val old = readOne(prefs, repo, path)
+        if (!old.ok) return Guard.Ok // naya file hai
+        if (keyOf(repo, path) !in session.readFiles) {
+            return Guard.Refuse("This file already exists and was not read in this chat. Call repo_read_file on it first, then write the full new content.")
+        }
+        val newSet = content.lines().toHashSet()
+        val removed = old.text.lines().count { it !in newSet }
+        val oldCount = old.text.lines().size
+        if (removed > 5 && removed > oldCount * 0.3) {
+            val label = if (isAppRepo(repo)) "" else "${repo.trim()}: "
+            return Guard.Ask("Allow a big change to $label$path? It removes $removed lines.")
+        }
+        return Guard.Ok
+    }
+
+    /** Ek tool chalata hai (Code screen aur main assistant dono ke liye). approve(question) true ho tabhi delete / save hota hai. */
+    fun runOne(session: Session, prefs: SharedPreferences, name: String, args: JSONObject, mode: Int,
+               approve: (String) -> Boolean, onStep: (Step) -> Unit): String = execute(session, prefs, name, args, mode, approve, onStep)
+
     private fun readOne(prefs: SharedPreferences, repo: String, path: String): GitHub.FileResult =
         if (isAppRepo(repo)) GitHub.readFile(prefs, path) else RepoTools.readFile(prefs, repo, path)
 
@@ -186,34 +217,19 @@ PLAN MODE IS ON: do not change any file. Read and search the code, then reply wi
                 val path = args.optString("path")
                 val content = args.optString("content")
                 if (mode == PLAN) return "Plan mode is on, so the file was not changed."
-                val old = readOne(prefs, repo, path)
-                var detail = ""
-                var mustAsk = false
-                if (old.ok) {
-                    // file pehle se hai: pehle padhni zaroori hai, warna purana code gayab ho sakta hai
-                    if (keyOf(repo, path) !in session.readFiles) {
-                        return "This file already exists and was not read in this chat. Call repo_read_file on it first, then write the full new content."
-                    }
-                    val newSet = content.lines().toHashSet()
-                    val removed = old.text.lines().count { it !in newSet }
-                    val oldCount = old.text.lines().size
-                    if (removed > 5 && removed > oldCount * 0.3) {
-                        mustAsk = true
-                        detail = "Removes $removed lines"
-                    }
-                }
-                val msg = args.optString("message", "Code change")
-                if (mode == ASK || mustAsk) {
-                    val question = if (mustAsk) "Allow a big change to $label$path? It removes $detail." else "Allow edit to $label$path?"
+                val g = checkWrite(prefs, session, repo, path, content)
+                if (g is Guard.Refuse) return g.msg
+                if (mode == ASK || g is Guard.Ask) {
+                    val question = if (g is Guard.Ask) g.question else "Allow edit to $label$path?"
                     if (!approve(question)) {
                         onStep(Step("Edit", label + path, "Denied by you", ok = false))
                         return "The user denied this edit. Do not retry it without asking."
                     }
                 }
+                val msg = args.optString("message", "Code change")
                 val r = if (isAppRepo(repo)) GitHub.writeFile(prefs, path, content, msg) else RepoTools.writeFile(prefs, repo, path, content, msg)
-                if (r.ok) session.readFiles.add(keyOf(repo, path))
-                val okText = if (isAppRepo(repo)) "Saved on assistant-edits" else "Saved on the default branch"
-                onStep(Step("Edit", label + path, if (r.ok) (if (detail.isNotEmpty()) "$okText. $detail" else okText) else r.text, code = content, ok = r.ok))
+                if (r.ok) markWritten(session, repo, path)
+                onStep(Step("Edit", label + path, if (r.ok) (if (isAppRepo(repo)) "Saved on assistant-edits" else "Saved on the default branch") else r.text, code = content, ok = r.ok))
                 if (r.ok) r.text else "Save failed: " + r.text
             }
             "repo_delete_file" -> {

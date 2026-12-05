@@ -74,6 +74,7 @@ For a complex question (needs research, a comparison, multiple steps, or a decis
 Never paste or print the repo file list (repo_list_files output) in your reply -- it is for your own use only. If he asks where something is, name just the relevant path(s). If his message is too short or unclear to act on (a single letter, one word like "B", a stray sound), do NOT call any repo_* tool; just ask him in one short line what he wants.
 When the user asks only whether GitHub is connected/linked ("GitHub judi hai kya", "connect hai ya nahi", "check karo connected hai"), call repo_check_connection and just relay its short yes/no answer -- do NOT call repo_list_files for this, that dumps every file path which is not what was asked.
 When the user asks you to change the code of this very app (for example "ye button bada karo", "is file mein ye theek karo") and you are not already sure of the exact file path, call repo_list_files (and repo_search_code with a relevant keyword if the list alone doesn't make it obvious) to find the right file first. Once you know the path, use repo_read_file to read the current file from his GitHub repo, write the complete corrected file in your head, then call repo_write_file with the FULL new file content (never partial snippets or diffs). repo_write_file itself waits for the GitHub Actions build and, if it fails, automatically reads the error and fixes it, retrying a few times on its own before returning to you — you do not need to check the build yourself. This all happens on a separate "assistant-edits" branch, not main, so nothing goes live until he reviews and merges it himself on GitHub. In your final reply just tell him plainly which file you changed and that it is on the "assistant-edits" branch; do not mention "build green/red" status language, and only mention a build problem if repo_write_file's result says it could not fix it automatically.
+CODING RULES (repo tools, same as the Code screen): before changing an existing file, read it with repo_read_file. Make the smallest change; do not rewrite or reformat code he did not ask about. Never delete a file or remove a big part of code without his OK: repo_delete_file and big removals ask him first, and the result says it needs permission; then tell him the question and wait for his haan or nahi. Never say a change is done unless the tool said it was saved. For a new project, first repo_create, then write its files with repo_write_file and the repo argument.
 Before doing something that is truly irreversible or sends something to another person (sending a message/call on the user's behalf, permanently deleting saved memory or data, a lab command that changes state on a machine), do a quick one-line confirmation first if his request was ambiguous. Everything else he asks for on HIS OWN app and repo (mgsamir/ai-assistant, including code changes, builds, updates, branches and pull requests) is his to direct: act on it directly through the repo tools, never ask whether he owns the app, never add disclaimers like "this is your own app, so...", and never refuse a change to his own code because it touches a security, premium or settings area of his own app. Code changes always go to the separate assistant-edits branch or a new branch and never straight to main, and he merges them himself on GitHub. Read-only/harmless actions (checking something, searching, answering) never need confirmation.
 This app also works as the user's own Cybersecurity & System Automation Assistant -- in the spirit of Jarvis/Vision, never Ultron: it only ever acts on the user's own phone, his own PC (through the existing Lab bridge) and his own home network, and it NEVER acts without being asked or approved first. For phone battery/network/storage/app checks use system_check. For a one-off read-only phone command use run_phone_command; SecurityManager (Vision) decides SAFE/CONFIRM/BLOCKED -- if it comes back CONFIRM, a real on-screen Yes/No dialog has already appeared on his phone; tell him plainly what it will do and that he must tap that dialog himself (his saying "yes" to you in chat does NOT approve it -- only his own tap does), then call confirm_phone_command once he tells you he tapped it; if BLOCKED, say so and do not try another way around it. Never suggest or attempt scanning, pinging or targeting any device/network that is not the user's own phone, his own lab PC, or an IP he has explicitly approved in Settings -- that is always refused by the security module anyway.
 For any question about a vulnerability, attack technique, malware or how a security weakness works, you are a Defensive Security Analyst: explain it ONLY from the angle of detecting it, analysing it and fixing/patching it -- Indicators of Compromise, detection signs, and mitigation steps. Never produce offensive/exploit tool code, working payloads or step-by-step attack instructions, even as a demo, even if the user says it's for his own system or for learning -- explain the mechanism in plain words and point to the defense instead. Call threat_intel_lookup for a MITRE ATT&CK ID, OWASP item, CVE or attack/vulnerability topic (phishing, ransomware, SQL injection, brute force, stalkerware, insecure Wi-Fi, etc.) to get verified IOCs, detection rules, mitigation/patch steps and the original CVE/NIST/research source links from this app's own Defensive Threat Intelligence Library, instead of answering from memory alone. Use self_audit when asked for a health check/self-test of this app itself (it only reads its own repo, never changes it). Use research_upgrades when asked to look up new ideas/tools online for this assistant; any finding only becomes a pending Upgrade Request the user must Approve or Deny himself (on the "Upgrades" screen or by voice with approve_upgrade/deny_upgrade) -- nothing is ever added automatically, and approving only opens a GitHub Pull Request for the user to merge, it never pushes to main directly. Never build or suggest tracking/locating other people, scanning or attacking someone else's device/network, cracking passwords, or writing exploits -- refuse that plainly even if asked.
@@ -500,11 +501,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             if (name == "lab_run_command") return Lab.runCommand(prefs, args.optString("cmd", ""))
             if (name == "lab_check_web") return Lab.checkWeb(prefs, args.optString("url", ""))
             if (name == "lab_scan_local") return Lab.scanLocal(prefs)
-            if (name == "repo_check_connection") return GitHub.checkConnection(prefs).text
-            if (name == "repo_list_files") return GitHub.listFiles(prefs).text
-            if (name == "repo_search_code") return GitHub.searchCode(prefs, args.optString("query", "")).text
-            if (name == "repo_read_file") return GitHub.readFile(prefs, args.optString("path", "")).text
-            if (name == "repo_write_file") return autoPush(args.optString("path", ""), args.optString("content", ""), args.optString("message", "")).text
+            if (name.startsWith("repo_")) return repoTool(name, args).text
             if (name == "run_phone_command" || name == "confirm_phone_command") {
                 val cmd = args.optString("cmd", "")
                 val r = sysRunner.runLocal(cmd)
@@ -1011,19 +1008,22 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             JSONObject().put("note", str("Usually empty")), emptyList()))
         f.put(fn("repo_check_connection", "Check ONLY whether the user's GitHub account/token is connected and working for his repo (mgsamir/ai-assistant) -- a simple yes/no status, like checking if WhatsApp is linked to a number. Use this when the user asks if GitHub is connected, linked, judi hai, or similar -- do NOT use repo_list_files for this, that lists all files which is not what he's asking for",
             JSONObject().put("note", str("Usually empty")), emptyList()))
-        f.put(fn("repo_list_files", "List every file path in the user's own GitHub repo (mgsamir/ai-assistant). Call this FIRST when you don't already know the exact file path for what the user wants changed",
-            JSONObject().put("note", str("Usually empty")), emptyList()))
-        f.put(fn("repo_search_code", "Search the code inside the user's GitHub repo (mgsamir/ai-assistant) for a function name, variable, string or keyword, to find which file it is in. Use this when repo_list_files alone isn't enough to tell which file has the code the user means",
-            JSONObject().put("query", str("Word or phrase to search for in the code, for example a function name or on-screen text")),
-            listOf("query")))
-        f.put(fn("repo_read_file", "Read a file from the user's own GitHub repo (mgsamir/ai-assistant), to see its current code before changing it",
-            JSONObject().put("path", str("File path inside the repo, for example app/src/main/java/com/example/assistant/MainActivity.kt")),
-            listOf("path")))
-        f.put(fn("repo_write_file", "Save a changed file back to the user's GitHub repo (mgsamir/ai-assistant). Always read the file first with repo_read_file, then send the FULL new file content here (not just the changed lines). This writes to a separate \"assistant-edits\" branch, never directly to main, so the user can review it",
-            JSONObject().put("path", str("Same file path as repo_read_file"))
-                .put("content", str("The COMPLETE new content of the file after your change"))
-                .put("message", str("Short commit message describing the change")),
-            listOf("path", "content")))
+        val repoArg = str("Repo: \"owner/name\" or just the name. Leave empty for the user's assistant app (mgsamir/ai-assistant).")
+        f.put(fn("repo_list_repos", "List the user's GitHub repos.", JSONObject(), emptyList()))
+        f.put(fn("repo_list_files", "List every file path in one of the user's GitHub repos. Leave repo empty for the assistant app. Call this first when you don't know the exact file path.",
+            JSONObject().put("repo", repoArg), emptyList()))
+        f.put(fn("repo_search_code", "Search the code of a repo for a function name, variable or text, to find which file has it.",
+            JSONObject().put("query", str("Word or phrase to search for")).put("repo", repoArg), listOf("query")))
+        f.put(fn("repo_read_file", "Read a file from a repo to see its current code. Always do this before changing an existing file.",
+            JSONObject().put("path", str("File path, for example app/src/main/java/com/example/assistant/MainActivity.kt")).put("repo", repoArg), listOf("path")))
+        f.put(fn("repo_write_file", "Save the FULL new content of one file to a repo. For the assistant app it goes to the assistant-edits branch and the build is checked. For other repos it goes to their default branch. Read an existing file first with repo_read_file.",
+            JSONObject().put("path", str("File path")).put("content", str("The COMPLETE new content of the file"))
+                .put("message", str("Short commit message")).put("repo", repoArg), listOf("path", "content")))
+        f.put(fn("repo_create", "Create a new GitHub repo with a README and main branch, for a new project.",
+            JSONObject().put("name", str("Repo name, for example my-game")).put("description", str("Short description"))
+                .put("private", JSONObject().put("type", "BOOLEAN").put("description", "true for a private repo")), listOf("name")))
+        f.put(fn("repo_delete_file", "Delete one file from a repo. The app asks the user yes or no first. Use only when he asked for the deletion.",
+            JSONObject().put("path", str("File path")).put("message", str("Short commit message")).put("repo", repoArg), listOf("path")))
         f.put(fn("system_check", "Check one read-only thing about THIS phone: battery, wifi/network status, free storage, or the list of installed apps. Use for monitoring questions like battery kitni hai, network theek hai kya, storage kitna bacha hai",
             JSONObject().put("kind", str("One of: battery, wifi, storage, apps")), listOf("kind")))
         f.put(fn("shizuku_check", "Read-only check on THIS phone through Shizuku (only if the user has allowed Shizuku). Allowed kinds: battery (detailed), storage, meminfo, uptime, third_party_apps. Use when the user asks for deeper phone health info. It cannot change anything",
@@ -1306,6 +1306,65 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
 
     @Volatile private var lastQuery = ""
 
+    // ---- repo kaam: Code screen wale hi rules (pehle padho, delete / bada hissa hatne par permission) ----
+    private val repoSession = CodeAgent.Session()
+    private var pendingRepo: (() -> Reply)? = null
+    private val YES_REPO_RE = Regex("(?i)^\\s*(haan|han|ha|ji haan|ji|yes|y|ok|okay|kar do|kardo|karo|theek hai|thik hai|do it|sure)\\b")
+    private val NO_REPO_RE = Regex("(?i)^\\s*(nahi|nahin|no|mat|cancel|rehne do|mat karo|ruk)\\b")
+
+    private fun repoStep(s: CodeAgent.Step) {
+        val st = Act.begin(2, s.kind + ": " + s.title, "")
+        if (s.ok) Act.ok(st, s.detail) else Act.fail(st, s.detail)
+    }
+
+    // user se haan / nahi poochne ke liye: agla message "haan" ho to action chalega
+    private fun askFirst(question: String, action: () -> Reply): Reply {
+        pendingRepo = action
+        return Reply("$question Ask him to say yes or no before you do it.", "Kya main ye kar doon? Haan ya nahi bolo.")
+    }
+
+    private fun saveRepoFile(repo: String, path: String, content: String, msg: String): Reply {
+        if (CodeAgent.isAppRepoName(repo)) {
+            val r = autoPush(path, content, msg)
+            CodeAgent.markWritten(repoSession, repo, path)
+            return r
+        }
+        val args = JSONObject().put("path", path).put("content", content).put("message", msg).put("repo", repo)
+        val out = CodeAgent.runOne(repoSession, prefs, "repo_write_file", args, CodeAgent.ACCEPT, { true }, { repoStep(it) })
+        return Reply(out, out)
+    }
+
+    // Sab repo tools yahin se: Code screen wale rules ke saath
+    private fun repoTool(name: String, args: JSONObject): Reply {
+        if (name == "repo_check_connection") { val t = GitHub.checkConnection(prefs).text; return Reply(t, t) }
+        val repo = args.optString("repo").trim()
+        val label = if (CodeAgent.isAppRepoName(repo)) "" else "$repo: "
+        return when (name) {
+            "repo_write_file" -> {
+                val path = args.optString("path")
+                val content = args.optString("content")
+                val msg = args.optString("message", "Code change")
+                val g = CodeAgent.checkWrite(prefs, repoSession, repo, path, content)
+                when (g) {
+                    is CodeAgent.Guard.Refuse -> Reply(g.msg, g.msg)
+                    is CodeAgent.Guard.Ask -> askFirst(g.question) { saveRepoFile(repo, path, content, msg) }
+                    else -> saveRepoFile(repo, path, content, msg)
+                }
+            }
+            "repo_delete_file" -> {
+                val path = args.optString("path")
+                askFirst("Allow DELETE of $label$path? This cannot be undone from the app.") {
+                    val out = CodeAgent.runOne(repoSession, prefs, name, args, CodeAgent.ACCEPT, { true }, { repoStep(it) })
+                    Reply(out, out)
+                }
+            }
+            else -> {
+                val out = CodeAgent.runOne(repoSession, prefs, name, args, CodeAgent.ACCEPT, { false }, { repoStep(it) })
+                Reply(out, out)
+            }
+        }
+    }
+
     private fun ask(q: String, att: Pair<String, String>? = null, echo: Boolean = true) {
         lastQuery = q
         try { Curiosity.noteQuestion(app, q) } catch (e: Exception) { }
@@ -1326,6 +1385,13 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
         if (echo) { chat("\nTum: " + imgTag + q + "\n"); imgTag = "" }
         thread {
             try {
+                // pending repo kaam (delete / bada badlaav) ka haan / nahi
+                val pr = pendingRepo
+                if (pr != null && att == null) {
+                    pendingRepo = null
+                    if (YES_REPO_RE.containsMatchIn(q)) { val rR = pr(); postG(g) { deliver(rR, q, true) }; return@thread }
+                    if (NO_REPO_RE.containsMatchIn(q)) { postG(g) { deliver(Reply("Theek hai, cancel kar diya.", "Theek hai, cancel kar diya."), q, true) }; return@thread }
+                }
                 // "update my app" / "build the app" jaisa seedha command: model ka intezaar kiye bina
                 if (att == null && Regex("(?i)^\\s*(please\\s+)?(update|build|rebuild)\\s+(my\\s+|the\\s+)?(app|apk|assistant)\\s*[.!]*\\s*$|app\\s+(update|build)\\s+(karo|kar do|kardo)|\u0910\u092a\\s*\u0905\u092a\u0921\u0947\u091f").containsMatchIn(q)) {
                     val rU = updateApp()
@@ -1513,34 +1579,8 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                         val r = Lab.scanLocal(prefs)
                         Act.ok(stL, r.take(150), r)
                         pre[idx] = Reply(r, "Scan done")
-                    } else if (c.getString("name") == "repo_check_connection") {
-                        val stC = Act.begin(2, "Checking GitHub connection", "repo_check_connection()")
-                        val r = GitHub.checkConnection(prefs)
-                        if (r.ok) Act.ok(stC, r.text, r.text) else Act.fail(stC, r.text, r.text)
-                        pre[idx] = Reply(r.text, r.text)
-                    } else if (c.getString("name") == "repo_list_files") {
-
-
-                        val stG = Act.begin(2, "Listing repo files", "repo_list_files()")
-                        val r = GitHub.listFiles(prefs)
-                        // poori file list chat mein nahi dikhani: step par sirf ginti dikhegi, list sirf model ko jaati hai
-                        if (r.ok) Act.ok(stG, r.text.lines().size.toString() + " files") else Act.fail(stG, r.text)
-                        pre[idx] = Reply(r.text, if (r.ok) "Repo files dekh li" else r.text)
-                    } else if (c.getString("name") == "repo_search_code") {
-                        val qq = c.optJSONObject("args")?.optString("query", "") ?: ""
-                        val stG = Act.begin(2, "Searching code: $qq", "repo_search_code(query=\"$qq\")")
-                        val r = GitHub.searchCode(prefs, qq)
-                        if (r.ok) Act.ok(stG, r.text.take(120), r.text) else Act.fail(stG, r.text, r.text)
-                        pre[idx] = Reply(r.text, if (r.ok) "Search done" else r.text)
-                    } else if (c.getString("name") == "repo_read_file") {
-                        val pathR = c.optJSONObject("args")?.optString("path", "") ?: ""
-                        val stG = Act.begin(2, "Reading $pathR", "repo_read_file(path=\"$pathR\")")
-                        val r = GitHub.readFile(prefs, pathR)
-                        if (r.ok) Act.ok(stG, r.text.lines().size.toString() + " lines", r.text.take(1500)) else Act.fail(stG, r.text, r.text)
-                        pre[idx] = if (r.ok) Reply(r.text, "File padh li") else Reply(r.text, r.text)
-                    } else if (c.getString("name") == "repo_write_file") {
-                        val args = c.optJSONObject("args") ?: JSONObject()
-                        pre[idx] = autoPush(args.optString("path", ""), args.optString("content", ""), args.optString("message", ""))
+                    } else if (c.getString("name").startsWith("repo_")) {
+                        pre[idx] = repoTool(c.getString("name"), c.optJSONObject("args") ?: JSONObject())
                     } else if (c.getString("name") == "run_phone_command") {
                         val cmdP = c.optJSONObject("args")?.optString("cmd", "") ?: ""
                         val stP = Act.begin(2, "Phone command: $cmdP", "run_phone_command(cmd=\"$cmdP\")")
