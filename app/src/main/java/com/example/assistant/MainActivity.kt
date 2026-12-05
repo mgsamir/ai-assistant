@@ -275,6 +275,8 @@ class MainActivity : Activity() {
     // khulte waqt ek ke baad ek ubharne wala intro (Gemini jaisa)
     private var headerV: View? = null
     private var avatarImg: ImageView? = null
+    private var headerNewV: View? = null   // header ka pencil (naya chat), khali chat par chhupa rehta hai
+    private var headerMoreV: View? = null  // header ka 3 dots, khali chat par chhupa rehta hai
     private var avatarTxtV: TextView? = null
     private var mainBgV: View? = null
     private var introHidden = false
@@ -4947,9 +4949,12 @@ class MainActivity : Activity() {
         header.addView(IconView(this).apply { kind = 43; tint = Color.parseColor("#B0B0B8"); setOnClickListener { showModelMenu() } }, LinearLayout.LayoutParams(dp(30), dp(30)))
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         // pencil = naya chat, 3 dots = chat ka menu
-        header.addView(icon(1, 40) { newChat() }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val newV = icon(1, 40) { newChat() }
+        headerNewV = newV
+        header.addView(newV, LinearLayout.LayoutParams(dp(40), dp(40)))
         val chatMore: IconView = icon(9, 40) { }
         chatMore.setOnClickListener { showChatMenu(chatMore) }
+        headerMoreV = chatMore
         header.addView(chatMore, LinearLayout.LayoutParams(dp(40), dp(40)))
         // profile gol: photo ho to photo, warna "S"; dabane par sirf gallery se photo chunna (camera nahi)
         val avatarTxt = TextView(this).apply {
@@ -5777,6 +5782,10 @@ class MainActivity : Activity() {
 
     // khali chat par taara + salaam, aur neeche se uthti rangeen lehar
     private fun updateGreet() {
+        val hasChat = ::chatList.isInitialized && chatList.childCount > 0
+        // fresh page par pencil aur 3 dots nahi dikhte, pehla message aane par dikhte hain
+        headerNewV?.visibility = if (hasChat) View.VISIBLE else View.GONE
+        headerMoreV?.visibility = if (hasChat) View.VISIBLE else View.GONE
         if (!::greet.isInitialized) return
         val empty = chatList.childCount == 0
         if (!empty && introHidden) showIntroViews()
