@@ -304,6 +304,14 @@ class MainActivity : Activity() {
         // Asli, alag-se verified confirmation yahin hoti hai -- ek real on-screen Yes/No dialog jo
         // user ko khud apni ungli se dabana padta hai. AI chat mein "haan" bol dene se ye verify
         // NAHI hota; SecurityManager.verifyConfirmation() sirf is "Run" button se hi chalta hai.
+        override fun onImageRequest(prompt: String) {
+            runOnUiThread {
+                pendMode = "image"
+                lastImageGen = false
+                runSpecial(prompt)
+            }
+        }
+
         override fun onConfirmRequest(command: String) {
             runOnUiThread {
                 android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -1181,7 +1189,7 @@ class MainActivity : Activity() {
 
     // "photo/tasveer banao" jaisa seedha image-generation ka iraada: chat model ko fake
     // markdown link banane nahi diya jaata -- seedha asli Media.image() wale pipeline mein bheja jaata hai
-    private val IMAGE_GEN_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b[^.?!\\n]{0,25}\\b(bana\\w*|bnado|bnao|generate|create|draw|design|make|render)\\b|\\b(generate|create|draw|design|make|render|banao|bana\\s?do|bana\\s?de)\\b[^.?!\\n]{0,25}\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b")
+    private val IMAGE_GEN_RE = Regex("(?i)\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b[^.?!\\n]{0,25}\\b(banao|bana\\s?do|bana\\s?de|bnado|bnao|generate|create|draw|design|make|render)\\b|\\b(generate|create|draw|design|make|render|banao|bana\\s?do|bana\\s?de)\\b[^.?!\\n]{0,25}\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?|wallpapers?|posters?|banners?|sketch|drawing|painting|illustration|artwork|portrait|avatar|logo)\\b|\\b(photos?|tasveer(ein)?|tasvir|tasbeer|pictures?|pics?|images?)\\b[^.?!\\n]{0,25}\\b(dikhao|dikha\\s?do|dikhaiye|dikhayein|bhejo|bhej\\s?do|bhejiye|show|send|chahiye|chahie|do|de\\s?do|de\\s?dijiye)\\b")
     private val IMAGE_FOLLOWUP_MAKE_RE = Regex("(?i)\\b(bana\\w*|bnado|bnao|generate|create|draw|design|make|render)\\b")
     private val IMAGE_FOLLOWUP_EXCLUDE_RE = Regex("(?i)\\b(code|coding|program|script|function|app|website|email|letter|message|sms|whatsapp|call|alarm|timer|reminder|song|gana|poem|poetry|shayari|kahani|story|resume|plan|list|translate|anuvad|lyrics)\\b")
 
@@ -1434,6 +1442,30 @@ class MainActivity : Activity() {
     override fun onActivityResult(rq: Int, rs: Int, d: Intent?) {
         super.onActivityResult(rq, rs, d)
         external = false
+        if (rq == REQ_SOURCE_FILE) {
+            val pid = pendingSourceProject
+            val cb = pendingSourceChange
+            pendingSourceProject = ""
+            pendingSourceChange = null
+            val uri = if (rs == RESULT_OK) d?.data else null
+            if (uri != null && pid.isNotEmpty()) {
+                Toast.makeText(this, "Reading file...", Toast.LENGTH_SHORT).show()
+                kotlin.concurrent.thread {
+                    val res = SourceFiles.read(this@MainActivity, uri)
+                    runOnUiThread {
+                        val src = res.first
+                        if (src == null) Toast.makeText(this@MainActivity, res.second, Toast.LENGTH_LONG).show()
+                        else {
+                            val sp = getSharedPreferences("p", Context.MODE_PRIVATE)
+                            Projects.get(sp, pid)?.let { Projects.update(sp, it.copy(sources = it.sources + src)) }
+                            Toast.makeText(this@MainActivity, "Source added: ${src.name}", Toast.LENGTH_SHORT).show()
+                            cb?.invoke()
+                        }
+                    }
+                }
+            }
+            return
+        }
         if (rq == REQ_BRAIN_FILE) { if (rs == RESULT_OK) d?.data?.let { importBrain(it) }; return }
         if (rq == REQ_SCRIPT_FILE) {
             if (rs == RESULT_OK) d?.data?.let { uri ->
@@ -1898,6 +1930,75 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null).show()
     }
 
+    private fun chooseSourceType(id: String, onChange: () -> Unit) = showSourcePopup(id, onChange)
+
+    private fun launchSourceUpload(id: String, onChange: () -> Unit) {
+        pendingSourceProject = id
+        pendingSourceChange = onChange
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                "application/pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "text/plain", "text/markdown", "text/csv", "application/json"))
+        startActivityForResult(i, REQ_SOURCE_FILE)
+    }
+
+    // "Add" dabane par chhota card: Upload file ya Paste text
+    private fun showSourcePopup(id: String, onChange: () -> Unit) {
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+            background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+        }
+        card.addView(popItem(dlg, 35, "Upload file") { launchSourceUpload(id, onChange) })
+        card.addView(popItem(dlg, 33, "Paste text") { addSource(id, onChange) })
+        popCenter(dlg, card)
+    }
+
+    private fun popCenter(dlg: android.app.Dialog, card: View) {
+        dlg.setContentView(card)
+        dlg.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setLayout(dp(270), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.CENTER)
+            setDimAmount(0.4f)
+        }
+        dlg.show()
+    }
+
+    // Sources khali hon to ChatGPT jaisa khali screen: icons, title, description aur "Add" button
+    private fun emptySourcesView(id: String, onChange: () -> Unit): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(8), dp(70), dp(8), dp(20))
+        val tiles = LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER }
+        listOf(35, 33, 26).forEach { k ->
+            tiles.addView(FrameLayout(this@MainActivity).apply {
+                background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+                addView(IconView(this@MainActivity).apply { kind = k; tint = Color.parseColor("#E8EAED") },
+                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { leftMargin = dp(4); rightMargin = dp(4) })
+        }
+        addView(tiles, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(22) })
+        addView(TextView(this@MainActivity).apply {
+            text = "Give your assistant more context"; textSize = 19f; setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+        })
+        addView(TextView(this@MainActivity).apply {
+            text = "Upload files or paste text to give the assistant deeper context about this project."
+            textSize = 15f; setTextColor(Color.parseColor("#9AA0A6")); gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.3f); setPadding(0, dp(10), 0, dp(22))
+        })
+        addView(TextView(this@MainActivity).apply {
+            text = "Add"; textSize = 16f; setTextColor(Color.BLACK); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            setPadding(dp(40), dp(14), dp(40), dp(14))
+            background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(Color.WHITE) }
+            setOnClickListener { showSourcePopup(id, onChange) }
+        }, LinearLayout.LayoutParams(-2, -2))
+    }
+
     private fun showProjectMenu(id: String, closeAll: () -> Unit, onChange: () -> Unit, onAddSource: () -> Unit) {
         val p = getSharedPreferences("p", Context.MODE_PRIVATE)
         val pr = Projects.get(p, id) ?: return
@@ -2029,10 +2130,11 @@ class MainActivity : Activity() {
                             closeAll()
                         }
                     }.toTypedArray()))
+                } else if (pr.sources.isEmpty()) {
+                    content.addView(emptySourcesView(id) { render() })
                 } else {
-                    cardGroup(content, cardOf(cardRow(35, "#A78BFA", "Add source") { addSource(id) { render() } }))
-                    if (pr.sources.isEmpty()) content.addView(hintText("No sources yet. Add notes or text the assistant should use in this project."))
-                    else cardGroup(content, cardOf(*pr.sources.mapIndexed { i, s ->
+                    cardGroup(content, cardOf(cardRow(35, "#A78BFA", "Add source") { chooseSourceType(id) { render() } }))
+                    cardGroup(content, cardOf(*pr.sources.mapIndexed { i, s ->
                         cardRow(20, "#9AA0A6", s.name) {
                             android.app.AlertDialog.Builder(this).setTitle("Delete source?").setMessage(s.name)
                                 .setPositiveButton("Delete") { _, _ ->
@@ -2054,7 +2156,7 @@ class MainActivity : Activity() {
         back.background = oval("#1A1A1A")
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(title, FrameLayout.LayoutParams(dp(200), -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        val menuBtn = icon(9, 40) { showProjectMenu(id, closeAll, render, { addSource(id) { render() } }) }
+        val menuBtn = icon(9, 40) { showProjectMenu(id, closeAll, render, { chooseSourceType(id) { render() } }) }
         menuBtn.background = oval("#1A1A1A")
         topBar.addView(menuBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(16); bottomMargin = dp(10) })
         root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
@@ -2359,7 +2461,7 @@ class MainActivity : Activity() {
         sv.addView(tv)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(0, dp(96), 0, 0)
+        col.setPadding(0, dp(72), 0, 0)
         val btns = LinearLayout(this)
         btns.setPadding(dp(16), 0, dp(16), dp(8))
         fun btn(txt: String, onC: () -> Unit) = TextView(this).apply {
@@ -2400,7 +2502,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = label; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
         val stopDots = loadingDots(tv)
@@ -2418,11 +2520,11 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(16), dp(96), dp(16), dp(30))
+        content.setPadding(dp(16), dp(72), dp(16), dp(30))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2430,7 +2532,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Check an app"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         val pm = packageManager
         val apps = try {
             pm.getInstalledApplications(0).filter { it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0 || it.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0 }
@@ -2475,11 +2577,11 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val body = LinearLayout(this)
         body.orientation = LinearLayout.VERTICAL
-        body.setPadding(dp(12), dp(96), dp(12), dp(24))
+        body.setPadding(dp(12), dp(72), dp(12), dp(24))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(body)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val title = TextView(this).apply { textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.START }
         var cur = ""
         var viewing: String? = null
@@ -2497,7 +2599,7 @@ class MainActivity : Activity() {
         back.background = oval("#1A1A1A")
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(title, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(68); rightMargin = dp(16); bottomMargin = dp(20) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setOnKeyListener { _, k, ev -> if (k == android.view.KeyEvent.KEYCODE_BACK && ev.action == android.view.KeyEvent.ACTION_UP) { goBack(); true } else false }
 
         fun pill(txt: String, onC: () -> Unit) = TextView(this).apply {
@@ -2648,7 +2750,7 @@ class MainActivity : Activity() {
         rebuild()
         val sv = ScrollView(this); sv.addView(content)
         // Top bar (88dp) ke neeche se shuru karo, taaki pehli lines bar ke peechhe chhup na jaayein
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2656,7 +2758,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Upgrades"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
     }
@@ -2692,7 +2794,7 @@ class MainActivity : Activity() {
         val dlg = fullDlg()
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(24)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(24)) }
 
         fun label(text: String, size: Float = 15f, color: String = "#FFFFFF") = TextView(this).apply {
             this.text = text; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
@@ -2755,7 +2857,7 @@ class MainActivity : Activity() {
         }
         render()
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2763,13 +2865,16 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Test scripts"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
     }
 
     // ---------- Health Check: SelfAuditor ka READ-ONLY report (repo scan), status ke saath ----------
     private val REQ_BRAIN_FILE = 7301
+    private val REQ_SOURCE_FILE = 7302
+    private var pendingSourceProject = ""
+    private var pendingSourceChange: (() -> Unit)? = null
     private var learningRefresh: (() -> Unit)? = null
 
     /** Copies a picked model file into the brain folder on a background thread, showing progress. */
@@ -2802,7 +2907,7 @@ class MainActivity : Activity() {
         val dlg = fullDlg()
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30)) }
         fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
             text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
             if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -2828,7 +2933,7 @@ class MainActivity : Activity() {
         }
         if (entries.isEmpty()) content.addView(label("No entries yet.", color = "#8E8E96"))
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -2836,7 +2941,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Threat Library"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
     }
@@ -2847,7 +2952,7 @@ class MainActivity : Activity() {
         val dlg = fullDlg()
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30)) }
         fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
             text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
             if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -3023,7 +3128,7 @@ class MainActivity : Activity() {
         }
         render()
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -3031,7 +3136,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Learning"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
     }
@@ -3045,11 +3150,11 @@ class MainActivity : Activity() {
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(96), dp(16), dp(30))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(72), dp(16), dp(30))
             addView(TextView(this@MainActivity).apply { text = "Running self-audit..."; setTextColor(Color.parseColor("#8E8E96")); textSize = 15f })
         }
         val sv = ScrollView(this); sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -3057,7 +3162,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Health check"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
         Thread {
@@ -3083,11 +3188,11 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(16), dp(96), dp(16), dp(30))
+        content.setPadding(dp(16), dp(72), dp(16), dp(30))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
         val topBar = FrameLayout(this)
         topBar.setBackgroundColor(Color.BLACK)
         val back = icon(23, 40) { dlg.dismiss() }
@@ -3095,7 +3200,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Security log"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
 
         val list = Security.logs(getSharedPreferences("p", Context.MODE_PRIVATE))
         if (list.isEmpty()) {
@@ -3255,11 +3360,11 @@ class MainActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(16), dp(96), dp(16), dp(170))
+        content.setPadding(dp(16), dp(72), dp(16), dp(170))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(content)
-        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88) })
+        root.addView(sv, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(72) })
 
         var tab = 0
         var busyImg = false
@@ -3275,7 +3380,7 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Images"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(88), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setOnKeyListener { _, k, ev ->
             if (k == android.view.KeyEvent.KEYCODE_BACK && ev.action == android.view.KeyEvent.ACTION_UP && tab == 3) { tab = 0; render(); true } else false
         }
@@ -5181,7 +5286,7 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = false
             visibility = View.GONE
             // Upar ke control (topRow) aur neeche ke control (bottomRow, status) ke neeche se hi messages dikhein
-            setPadding(dp(16), dp(96), dp(16), dp(220))
+            setPadding(dp(16), dp(72), dp(16), dp(220))
             clipToPadding = false
             addView(orbList, ViewGroup.LayoutParams(-1, -2))
         }
