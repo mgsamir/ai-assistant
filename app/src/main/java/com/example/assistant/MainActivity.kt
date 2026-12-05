@@ -2451,6 +2451,7 @@ class MainActivity : Activity() {
                     return
                 }
                 if (q.isNotBlank()) expanded.addAll(books.map { it.topic }) // searching opens the matching books
+                if (q.isNotBlank()) books.forEach { b -> b.chapters.forEach { expanded.add(b.topic + "\u0001" + it.source.ifBlank { "Other" }) } }
                 books.forEach { book ->
                     val isOpen = book.topic in expanded
                     val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
@@ -2460,37 +2461,54 @@ class MainActivity : Activity() {
                         LinearLayout.LayoutParams(0, -2, 1f))
                     row.addView(label("${book.chapters.size} ch.", 12.5f, "#6B6B70"))
                     val chapters = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, 0, dp(8)); visibility = if (isOpen) android.view.View.VISIBLE else android.view.View.GONE }
-                    book.chapters.forEachIndexed { i, e ->
-                        chapters.addView(label("${i + 1}. ${e.title}", 14f, "#FFFFFF", bold = true).apply { setPadding(0, dp(8), 0, dp(2)) })
-                        if (e.kind == "technique") chapters.addView(label("🛡 Defense note -- attack steps withheld, see below", 11.5f, "#E0A030"))
-                        chapters.addView(label(e.source, 12f, "#6B6B70"))
-                        chapters.addView(label(e.summary, 13f, "#B0B0B6"))
-                        if (e.summary.endsWith("…[condensed]")) chapters.addView(label("(shrunk over time to save space; full text kept in the archive)", 11.5f, "#6B6B70").apply {
-                            setOnClickListener {
-                                val full = KnowledgeLibrary.fromArchive(this@MainActivity, e.url)?.summary
-                                android.app.AlertDialog.Builder(this@MainActivity).setTitle(e.title)
-                                    .setMessage(full ?: "Original text not found in the archive.")
-                                    .setPositiveButton("Close", null).show()
-                            }
-                        })
-                        chapters.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
-                            setPadding(0, dp(4), 0, dp(4))
-                            setOnClickListener {
-                                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
-                                catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
-                            }
-                        })
-                        chapters.addView(label("Delete this note", 13f, "#FF6B6B").apply {
-                            setPadding(0, 0, 0, dp(10))
-                            setOnClickListener {
-                                android.app.AlertDialog.Builder(this@MainActivity).setTitle("Delete this note?").setMessage(e.title)
-                                    .setPositiveButton("Delete") { _, _ ->
-                                        KnowledgeLibrary.delete(this@MainActivity, e.url)
-                                        renderBooks(searchBox.text?.toString().orEmpty())
-                                    }
-                                    .setNegativeButton("Keep", null).show()
-                            }
-                        })
+                    // folder (topic) -> file (source) -> sessions (the notes from that source, numbered)
+                    book.chapters.groupBy { it.source.ifBlank { "Other" } }.forEach { (src, sessions) ->
+                        val fkey = book.topic + "\u0001" + src
+                        val fOpen = fkey in expanded
+                        val frow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(24), dp(8), 0, dp(8)) }
+                        frow.addView(TextView(this).apply { text = if (fOpen) "▾" else "▸"; setTextColor(Color.parseColor("#6EA8FF")); textSize = 13f },
+                            LinearLayout.LayoutParams(dp(18), -2))
+                        frow.addView(label("📄 " + src, 14f, "#FFFFFF", bold = true).apply { setPadding(dp(4), 0, 0, 0) },
+                            LinearLayout.LayoutParams(0, -2, 1f))
+                        frow.addView(label("${sessions.size} session" + (if (sessions.size == 1) "" else "s"), 12f, "#6B6B70"))
+                        val sessBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, 0, dp(6)); visibility = if (fOpen) android.view.View.VISIBLE else android.view.View.GONE }
+                        sessions.forEachIndexed { i, e ->
+                            sessBox.addView(label("Session ${i + 1}: ${e.title}", 14f, "#FFFFFF", bold = true).apply { setPadding(0, dp(8), 0, dp(2)) })
+                            if (e.kind == "technique") sessBox.addView(label("🛡 Defense note -- attack steps withheld, see below", 11.5f, "#E0A030"))
+                            sessBox.addView(label(e.summary, 13f, "#B0B0B6"))
+                            if (e.summary.endsWith("…[condensed]")) sessBox.addView(label("(shrunk over time to save space; full text kept in the archive)", 11.5f, "#6B6B70").apply {
+                                setOnClickListener {
+                                    val full = KnowledgeLibrary.fromArchive(this@MainActivity, e.url)?.summary
+                                    android.app.AlertDialog.Builder(this@MainActivity).setTitle(e.title)
+                                        .setMessage(full ?: "Original text not found in the archive.")
+                                        .setPositiveButton("Close", null).show()
+                                }
+                            })
+                            sessBox.addView(label("Open source link ↗", 13f, "#6EA8FF").apply {
+                                setPadding(0, dp(4), 0, dp(4))
+                                setOnClickListener {
+                                    try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(e.url))) }
+                                    catch (ex: Exception) { android.widget.Toast.makeText(this@MainActivity, "Could not open link.", android.widget.Toast.LENGTH_SHORT).show() }
+                                }
+                            })
+                            sessBox.addView(label("Delete this note", 13f, "#FF6B6B").apply {
+                                setPadding(0, 0, 0, dp(10))
+                                setOnClickListener {
+                                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Delete this note?").setMessage(e.title)
+                                        .setPositiveButton("Delete") { _, _ ->
+                                            KnowledgeLibrary.delete(this@MainActivity, e.url)
+                                            renderBooks(searchBox.text?.toString().orEmpty())
+                                        }
+                                        .setNegativeButton("Keep", null).show()
+                                }
+                            })
+                        }
+                        frow.setOnClickListener {
+                            if (fOpen) expanded.remove(fkey) else expanded.add(fkey)
+                            renderBooks(searchBox.text?.toString().orEmpty())
+                        }
+                        chapters.addView(frow)
+                        chapters.addView(sessBox)
                     }
                     row.setOnClickListener {
                         if (book.topic in expanded) expanded.remove(book.topic) else expanded.add(book.topic)
