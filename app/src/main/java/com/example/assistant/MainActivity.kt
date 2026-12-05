@@ -627,6 +627,11 @@ class MainActivity : Activity() {
     }
 
     // code ka dabba: upar bhasha ka naam + copy button, neeche scroll ho sakne wala monospace code
+    private fun copyCode(code: String) {
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("code", code))
+        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+    }
+
     private fun codeCard(lang: String, code: String): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -635,18 +640,47 @@ class MainActivity : Activity() {
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(6), dp(6)); setBackgroundColor(Color.parseColor("#161B22")) }
         head.addView(TextView(this).apply { text = lang.ifBlank { "Code" }; textSize = 12.5f; setTextColor(Color.parseColor("#8E8E96")) },
             LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(icon(8, 30) {
-            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("code", code))
-            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        head.addView(TextView(this).apply {
+            text = "Expand"; textSize = 12.5f; setTextColor(Color.parseColor("#8FB4FF")); setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnClickListener { showCodeFull(lang, code) }
         })
+        head.addView(icon(8, 30) { copyCode(code) })
         card.addView(head)
-        card.addView(android.widget.HorizontalScrollView(this).apply {
-            addView(TextView(this@MainActivity).apply {
-                this.text = highlightCode(code); typeface = Typeface.MONOSPACE; textSize = 13f
-                setTextColor(Color.parseColor("#E6EDF3")); setPadding(dp(14), dp(10), dp(14), dp(14)); setTextIsSelectable(true)
-            })
-        })
+        card.addView(codeBody(code, 13f))
         return card
+    }
+
+    // line numbers (GitHub jaisi) + code; dono saath scroll hote hain
+    private fun codeBody(code: String, size: Float): View {
+        val lines = code.lines()
+        val nums = TextView(this).apply {
+            text = lines.indices.joinToString("\n") { (it + 1).toString() }
+            typeface = Typeface.MONOSPACE; textSize = size; setTextColor(Color.parseColor("#6E7681")); gravity = Gravity.END
+            setPadding(dp(12), dp(10), dp(10), dp(14))
+        }
+        val body = TextView(this).apply {
+            this.text = highlightCode(code); typeface = Typeface.MONOSPACE; textSize = size
+            setTextColor(Color.parseColor("#E6EDF3")); setPadding(dp(10), dp(10), dp(14), dp(14)); setTextIsSelectable(true)
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; addView(nums); addView(body) }
+        return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = true; addView(row) }
+    }
+
+    // Expand: poora code bade font mein full screen par
+    private fun showCodeFull(lang: String, code: String) {
+        val dlg = fullDlg()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#0D1117")) }
+        val top = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#161B22")) }
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        top.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(12); bottomMargin = dp(10) })
+        top.addView(TextView(this).apply { text = lang.ifBlank { "Code" }; textSize = 16f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        top.addView(icon(8, 40) { copyCode(code) }, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(12); bottomMargin = dp(10) })
+        root.addView(top, LinearLayout.LayoutParams(-1, dp(72)))
+        root.addView(ScrollView(this).apply { addView(codeBody(code, 14f)) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        dlg.setContentView(root)
+        dlg.show()
     }
 
     private fun addAi(text: String, who: String = "") {
