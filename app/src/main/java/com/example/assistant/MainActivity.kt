@@ -4231,19 +4231,35 @@ class MainActivity : Activity() {
         root.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var draw: () -> Unit
-        fun header(t: String) = list.addView(TextView(this).apply { text = t; textSize = 13f; setTextColor(Color.parseColor("#8E8E96")); setPadding(dp(4), dp(22), 0, dp(6)) })
-        fun row(title: String, value: String, onTap: () -> Unit) {
-            val r = LinearLayout(this)
-            r.orientation = LinearLayout.VERTICAL
-            r.setPadding(dp(4), dp(12), dp(4), dp(12))
-            r.addView(TextView(this).apply { text = title; textSize = 17f; setTextColor(Color.WHITE) })
-            r.addView(TextView(this).apply { text = value; textSize = 14f; setTextColor(Color.parseColor("#8E8E96")) })
-            r.setOnClickListener { onTap() }
-            list.addView(r)
+        fun header(t: String) = list.addView(TextView(this).apply { text = t; textSize = 13f; setTextColor(Color.parseColor("#8E8E96")); setPadding(dp(16), dp(22), 0, dp(6)) })
+        // row: ek group ka card (rounded, dark), rows ke beech patli line, icon + naam + value + ›  (ChatGPT jaisa)
+        fun row(title: String, value: String, ic: Int = -1, onTap: () -> Unit) {
+            var card = list.getChildAt(list.childCount - 1) as? LinearLayout
+            if (card == null || card.tag != "card") {
+                card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; tag = "card"
+                    background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+                }
+                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            }
+            if (card.childCount > 0) card.addView(View(this).apply { setBackgroundColor(Color.parseColor("#3C3C42")) },
+                LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(if (ic >= 0) 56 else 16) })
+            val r = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(14), dp(14))
+                setOnClickListener { onTap() }
+            }
+            if (ic >= 0) r.addView(IconView(this).apply { kind = ic; frac = 0.9f; tint = Color.WHITE }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            r.addView(TextView(this).apply { text = title; textSize = 16f; setTextColor(Color.WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = if (ic >= 0) dp(16) else 0 })
+            r.addView(TextView(this).apply { text = value; textSize = 14f; setTextColor(Color.parseColor("#8E8E96")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setMaxWidth(dp(150)) },
+                LinearLayout.LayoutParams(-2, -2))
+            r.addView(TextView(this).apply { text = "\u203A"; textSize = 22f; setTextColor(Color.parseColor("#8E8E96")); setPadding(dp(6), 0, 0, 0) })
+            card.addView(r)
         }
         fun keyRow(def: ApiKeys.Def) {
             val set = ApiKeys.has(p, def.pref)
-            row("${def.label} key", if (set) "Set (encrypted)" else "Not set") {
+            row("${def.label} key", if (set) "Set (encrypted)" else "Not set", 34) {
                 val et = EditText(this)
                 et.hint = "Paste API key"
                 et.setSingleLine()
@@ -4260,10 +4276,10 @@ class MainActivity : Activity() {
                 b.show()
             }
         }
-        fun textRow(title: String, pref: String, hint: String, secret: Boolean) {
+        fun textRow(title: String, pref: String, hint: String, secret: Boolean, ic: Int = -1) {
             val own = p.getString(pref, "") ?: ""
             val state = if (own.isBlank()) "Not set" else if (secret) "Set" else own
-            row(title, state) {
+            row(title, state, ic) {
                 val et = EditText(this)
                 et.hint = hint
                 et.setSingleLine()
@@ -4283,15 +4299,15 @@ class MainActivity : Activity() {
             list.removeAllViews()
             header("LANGUAGE")
             val langs = listOf("" to "Auto", "English" to "English", "Hindi" to "Hindi")
-            row("Reply language", langs.first { it.first == (p.getString("lang", "") ?: "") }.second) {
+            row("Reply language", langs.first { it.first == (p.getString("lang", "") ?: "") }.second, 112) {
                 android.app.AlertDialog.Builder(this).setTitle("Reply language")
                     .setItems(langs.map { it.second }.toTypedArray()) { _, i -> p.edit().putString("lang", langs[i].first).apply(); draw() }
                     .show()
             }
             header("VOICE")
-            row("Voice", Voice.cur(p).name) { showVoices() }
+            row("Voice", Voice.cur(p).name, 3) { showVoices() }
             val rate = p.getFloat("tts_rate", 1f)
-            row("Speech speed", String.format(java.util.Locale.US, "%.1fx", rate)) {
+            row("Speech speed", String.format(java.util.Locale.US, "%.1fx", rate), 90) {
                 val sb = android.widget.SeekBar(this)
                 sb.max = 15
                 sb.progress = Math.round((rate - 0.5f) * 10f).coerceIn(0, 15)
@@ -4319,14 +4335,14 @@ class MainActivity : Activity() {
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             header("LAB")
-            textRow("Lab backend URL", "lab_url", "e.g. http://192.168.1.5:8765", false)
-            textRow("Lab secret", "lab_secret", "LAB_SECRET from core/server.py", true)
+            textRow("Lab backend URL", "lab_url", "e.g. http://192.168.1.5:8765", false, 29)
+            textRow("Lab secret", "lab_secret", "LAB_SECRET from core/server.py", true, 117)
             list.addView(TextView(this).apply {
                 text = "Run core/server.py on your own PC (set LAB_SECRET, then run python3 -m core.server). Enter its URL (http://<PC LAN IP>:8765) and the secret here. The phone must be on the same Wi-Fi. Lab commands only run on your own machine and network."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             header("CYBERSECURITY ASSISTANT")
-            textRow("Approved home network IPs", "security_approved_ips", "e.g. 192.168.1.10, 192.168.1.20 (comma-separated, exact IPs)", false)
+            textRow("Approved home network IPs", "security_approved_ips", "e.g. 192.168.1.10, 192.168.1.20 (comma-separated, exact IPs)", false, 29)
             list.addView(TextView(this).apply {
                 text = "Network tools (ping, traceroute, nmap) only run on 127.0.0.1 and the exact IPs listed here. All other IPs and domains are blocked. Hostnames are not allowed."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
@@ -4334,7 +4350,7 @@ class MainActivity : Activity() {
             run {
                 val mm = MemoryManager(p); val um = UpgradeManager(mm); val gw = GitHubUpgrader(this, p, um)
                 val state = if (gw.hasToken()) "Set (encrypted)" else "Not set"
-                row("GitHub token", state) {
+                row("GitHub token", state, 92) {
                     val et = EditText(this)
                     et.hint = "github_pat_... (this repo only: Contents, Pull requests, Actions)"
                     et.setSingleLine()
