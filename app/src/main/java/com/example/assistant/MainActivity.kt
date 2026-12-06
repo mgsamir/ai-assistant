@@ -5463,16 +5463,24 @@ class MainActivity : Activity() {
     private var insTop = 0
     private var insBottom = 0
 
+    // Voice screen ka size reference (ChatGPT voice) jaisa: sab kuch screen ki chaudai ke anupaat mein,
+    // taaki har phone par wahi proportion rahe.
+    private fun fw(f: Float): Int = (resources.displayMetrics.widthPixels * f).toInt()
+    private val ctlBig get() = fw(0.12f)        // neeche ka pill, mic aur close
+    private val ctlTop get() = fw(0.111f)       // upar ke gol buttons
+    private val orbBotGap get() = fw(0.0475f)   // neeche ki row aur gesture bar ke beech
+    private val orbTopGap get() = fw(0.033f)    // status bar aur upar ki row ke beech
+
     // orb ko sahi jagah par rakho: beech mein ya chhota hokar neeche (baat-cheet dikhne par)
     private fun layoutOrb(animate: Boolean) {
         if (!::orbScreen.isInitialized) return
         val h = orbScreen.height.toFloat()
         val w = orbScreen.width.toFloat()
         if (h <= 0f) return
-        val rowTop = h - insBottom - dp(16) - dp(43)
-        val topBottom = insTop + dp(20) + dp(40)
+        val rowTop = h - insBottom - orbBotGap - ctlBig
+        val topBottom = insTop + orbTopGap + ctlTop
         val scale = if (orbChat) 0.44f else 1f
-        val smallR = minOf(w, h) * 0.253f * 0.44f
+        val smallR = minOf(w, h) * OrbView.RADIUS_FRAC * 0.44f
         val centerY = if (orbChat) rowTop - dp(26) - smallR else (topBottom + rowTop) / 2f
         orb.pivotX = w / 2f
         orb.pivotY = h * 0.51f
@@ -5578,7 +5586,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(22).toFloat()
+                cornerRadius = (ctlBig / 2).toFloat()
                 setColor(Color.parseColor("#1A1A1A"))
                 setStroke(dp(1), Color.parseColor("#262626"))
             }
@@ -5590,9 +5598,9 @@ class MainActivity : Activity() {
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(pill, LinearLayout.LayoutParams(0, dp(43), 1f))
-            addView(micBtn, LinearLayout.LayoutParams(dp(43), dp(43)).apply { leftMargin = dp(8) })
-            addView(close, LinearLayout.LayoutParams(dp(43), dp(43)).apply { leftMargin = dp(8) })
+            addView(pill, LinearLayout.LayoutParams(0, ctlBig, 1f))
+            addView(micBtn, LinearLayout.LayoutParams(ctlBig, ctlBig).apply { leftMargin = fw(0.022f) })
+            addView(close, LinearLayout.LayoutParams(ctlBig, ctlBig).apply { leftMargin = fw(0.022f) })
         }
 
         val menuBtn = icon(0, 40) { showDrawer() }
@@ -5600,8 +5608,8 @@ class MainActivity : Activity() {
         val setBtn = icon(11, 40) { }
         setBtn.background = oval("#1A1A1A")
         val topRow = FrameLayout(this).apply {
-            addView(menuBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START))
-            addView(setBtn, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END))
+            addView(menuBtn, FrameLayout.LayoutParams(ctlTop, ctlTop, Gravity.START))
+            addView(setBtn, FrameLayout.LayoutParams(ctlTop, ctlTop, Gravity.END))
         }
 
         var dragging = false
@@ -5633,7 +5641,7 @@ class MainActivity : Activity() {
                         val ax = Math.abs(nx)
                         val ay = Math.abs(ny)
                         val big = 0.13f
-                        val r0 = minOf(orbScreen.width, orbScreen.height) * 0.253f * orbBase
+                        val r0 = minOf(orbScreen.width, orbScreen.height) * OrbView.RADIUS_FRAC * orbBase
                         orb.scaleX = orbBase * (1f + big * ax) * (1f - 0.05f * ay)
                         orb.scaleY = orbBase * (1f + big * ay) * (1f - 0.05f * ax)
                         orb.translationX = nx * big * r0 * ax.coerceAtLeast(0.01f) / ax.coerceAtLeast(0.01f) * ax
@@ -5674,10 +5682,10 @@ class MainActivity : Activity() {
             addView(orb, FrameLayout.LayoutParams(-1, -1))
             addView(orbStatus, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = dp(100) })
             addView(bottomRow, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-                leftMargin = dp(32); rightMargin = dp(32); bottomMargin = dp(16)
+                leftMargin = fw(0.088f); rightMargin = fw(0.088f); bottomMargin = orbBotGap
             })
             addView(topRow, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
-                leftMargin = dp(13); rightMargin = dp(13); topMargin = dp(20)
+                leftMargin = fw(0.037f); rightMargin = fw(0.037f); topMargin = orbTopGap
             })
             // status bar / navigation bar / keyboard ke hisaab se upar-neeche ki jagah
             addOnLayoutChangeListener { v, l, t, r, b, ol, ot, orr, ob ->

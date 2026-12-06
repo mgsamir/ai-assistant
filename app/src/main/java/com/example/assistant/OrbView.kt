@@ -21,6 +21,11 @@ class OrbView(ctx: Context) : View(ctx) {
     @Volatile var mode = 0
     @Volatile var level = 0f          // mic ki awaaz 0..1
 
+    companion object {
+        // gole ka radius, screen ki chaudai ka hissa (reference voice screen se napa hua)
+        const val RADIUS_FRAC = 0.2575f
+    }
+
     private val cnt = 24000
     private val px = FloatArray(cnt)
     private val py = FloatArray(cnt)
@@ -99,7 +104,7 @@ class OrbView(ctx: Context) : View(ctx) {
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
         if (w <= 0 || h <= 0) return
-        val rScreen = minOf(w, h) * 0.253f
+        val rScreen = minOf(w, h) * RADIUS_FRAC
         val sScreen = rScreen * 2f * 1.35f
         val rr = minOf(1f, 640f / sScreen)
         side = (sScreen * rr).toInt().coerceAtLeast(16)
