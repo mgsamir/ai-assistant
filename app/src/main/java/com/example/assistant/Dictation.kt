@@ -224,7 +224,7 @@ class MaxHeightScroll(ctx: Context, private val maxPx: Int) : android.widget.Scr
 
 // Awaaz ki oonchai ke hisaab se chalti hui khadi lakeerein (jaisa Claude / ChatGPT mein)
 class WaveView(ctx: Context) : View(ctx) {
-    private val n = 44
+    private val n = 36
     private val lv = FloatArray(n)
     private var last = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -249,10 +249,11 @@ class WaveView(ctx: Context) : View(ctx) {
         val w = width.toFloat()
         val h = height.toFloat()
         val gap = w / n
-        p.strokeWidth = gap * 0.34f
+        p.strokeWidth = gap * 0.5f
         for (i in 0 until n) {
-            val a = 0.07f + 0.93f * lv[i]
-            val bh = h * a
+            p.alpha = 110 + (145 * i) / n   // purani lakeerein dheemi, taaza tez
+            val a = lv[i]
+            val bh = (h - p.strokeWidth) * a
             val x = gap * (i + 0.5f)
             c.drawLine(x, h / 2f - bh / 2f, x, h / 2f + bh / 2f, p)
         }
