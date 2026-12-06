@@ -4956,14 +4956,18 @@ class MainActivity : Activity() {
                     Color.parseColor("#030624"),
                     Color.parseColor("#0A1650")))
         }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // clipToPadding band: warna 16dp padding ke bahar nikalne wale pill ke kinaare cut jaate hain (flat dikhte hain)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipToPadding = false; clipChildren = false }
 
         // ---------- upar ki patti ----------
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(icon(100, 44) { showDrawer() }.apply { background = oval("#303030") })
+        header.addView(icon(100, 44) { showDrawer() }.apply {
+            background = oval("#303030")
+            (layoutParams as LinearLayout.LayoutParams).leftMargin = -dp(2)   // kinaare se 14.5dp, jaisa reference
+        })
         val title = TextView(this).apply {
             textSize = 19f
             setTextColor(Color.parseColor("#F2F2F2"))
@@ -5012,7 +5016,7 @@ class MainActivity : Activity() {
         }
         avatarTxtV = avatarTxt
         header.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))
-        root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)))
+        root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)).apply { topMargin = dp(4) })
 
         // ---------- beech ka hissa: baat-cheet ----------
         chatList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
