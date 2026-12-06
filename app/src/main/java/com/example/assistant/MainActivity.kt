@@ -49,6 +49,9 @@ class IconView(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     var tint = Color.parseColor("#F2F2F2")
         set(v) { field = v; invalidate() }
+    // icon ka nishaan box ka kitna hissa ghere (default 55%)
+    var frac = 0.55f
+        set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -57,7 +60,7 @@ class IconView(ctx: Context) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        val size = minOf(width, height) * 0.55f
+        val size = minOf(width, height) * frac
         val u = size / 24f
         p.color = tint
         c.save()
@@ -65,6 +68,20 @@ class IconView(ctx: Context) : View(ctx) {
         c.scale(u, u)
         when (kind) {
             0 -> { c.drawLine(4f, 9f, 20f, 9f, p); c.drawLine(4f, 15f, 20f, 15f, p) }
+            100 -> { p.strokeWidth = 2.3f; c.drawLine(4f, 7.5f, 21f, 7.5f, p); c.drawLine(4f, 16.5f, 15f, 16.5f, p); p.strokeWidth = 1.8f }
+            // 110 Library: teen kitaabon ki spine (do seedhi, ek tirchi), ChatGPT jaisa
+            110 -> {
+                c.drawRoundRect(RectF(3.5f, 4.5f, 8.5f, 19.5f), 1.5f, 1.5f, p)
+                c.drawRoundRect(RectF(10f, 4.5f, 15f, 19.5f), 1.5f, 1.5f, p)
+                c.save(); c.rotate(-18f, 18.5f, 12f)
+                c.drawRoundRect(RectF(16f, 4.5f, 21f, 19.5f), 1.5f, 1.5f, p)
+                c.restore()
+            }
+            // 111 Projects: folder (gol kone + upar ki patti)
+            111 -> {
+                c.drawRoundRect(RectF(3f, 5.5f, 21f, 19.5f), 3f, 3f, p)
+                c.drawLine(3f, 9.5f, 21f, 9.5f, p)
+            }
             11 -> {
                 c.drawLine(4f, 8f, 20f, 8f, p); c.drawLine(4f, 16f, 20f, 16f, p)
                 c.drawCircle(15f, 8f, 2.2f, p); c.drawCircle(9f, 16f, 2.2f, p)
@@ -565,7 +582,7 @@ class MainActivity : Activity() {
             val hasContent = (::input.isInitialized && !input.text.isNullOrBlank()) || pendAtt != null
             voiceBtn.kind = if (hasContent) 4 else 3
             voiceBtn.tint = Color.WHITE
-            voiceBtn.background = oval("#4F8BFF")
+            voiceBtn.background = oval("#3566EF")
         }
     }
 
@@ -2635,9 +2652,9 @@ class MainActivity : Activity() {
         top.addView(searchBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
         col.addView(top, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         col.addView(sideRow(13, "#E8EAED", "Images") { dlg.dismiss(); showImages() })
-        col.addView(sideRow(41, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
+        col.addView(sideRow(110, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
         col.addView(sideRow(90, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
-        col.addView(sideRow(41, "#E8EAED", "Projects") { dlg.dismiss(); showProjects() })
+        col.addView(sideRow(111, "#E8EAED", "Projects") { dlg.dismiss(); showProjects() })
         col.addView(sideRow(92, "#E8EAED", "Code") { dlg.dismiss(); showCodeScreen() })
         col.addView(sideRow(30, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
         col.addView(sideRow(30, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
@@ -2659,7 +2676,7 @@ class MainActivity : Activity() {
         val pinnedProjects = Projects.all(sp).filter { it.pin }
         if (pinned.isNotEmpty() || pinnedProjects.isNotEmpty()) {
             mid.addView(sideHeader("Pinned"))
-            pinnedProjects.forEach { pr -> mid.addView(sideRow(41, "#9AA0A6", pr.name) { dlg.dismiss(); showProject(pr.id) }) }
+            pinnedProjects.forEach { pr -> mid.addView(sideRow(111, "#9AA0A6", pr.name) { dlg.dismiss(); showProject(pr.id) }) }
             pinned.take(5).forEach { mid.addView(chatRow(it)) }
         }
         mid.addView(sideHeader("Chats"))
@@ -4946,7 +4963,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(icon(0, 44) { showDrawer() })
+        header.addView(icon(100, 44) { showDrawer() }.apply { background = oval("#303030") })
         val title = TextView(this).apply {
             textSize = 19f
             setTextColor(Color.parseColor("#F2F2F2"))
@@ -5059,12 +5076,12 @@ class MainActivity : Activity() {
         pillRow = LinearLayout(this).apply { visibility = View.GONE }
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(30).toFloat()
-                setColor(Color.parseColor("#0F0F0F"))
-                setStroke(dp(1), Color.parseColor("#1F1F24"))
+                cornerRadius = dp(26).toFloat()
+                setColor(Color.parseColor("#303030"))
+                setStroke(dp(1), Color.parseColor("#4F4F4F"))
             }
             addView(chipRow, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(4); topMargin = dp(4) })
             addView(bar, LinearLayout.LayoutParams(-1, -2))
@@ -5086,22 +5103,23 @@ class MainActivity : Activity() {
         wave = WaveView(this)
         // recording ki patti: bar ki ussi jagah par, buttons ka wahi size (plus -> X, mic -> stop, send wahi), ChatGPT jaisa
         recRow = LinearLayout(this).apply {
+            minimumHeight = dp(40)
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             addView(IconView(this@MainActivity).apply {
-                kind = 1; rotation = 45f; tint = Color.parseColor("#C8C8CC")
+                kind = 1; rotation = 45f; tint = Color.WHITE; frac = 0.7f; background = oval("#393939")
                 setOnClickListener { cancelRec() }
-            }, LinearLayout.LayoutParams(dp(44), dp(44)))
-            addView(wave, LinearLayout.LayoutParams(0, dp(28), 1f).apply { leftMargin = dp(8); rightMargin = dp(8) })
+            }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { leftMargin = dp(4) })
+            addView(wave, LinearLayout.LayoutParams(0, dp(28), 1f).apply { leftMargin = dp(12); rightMargin = dp(9) })
             addView(IconView(this@MainActivity).apply {
-                kind = 46; tint = Color.WHITE
+                kind = 46; tint = Color.WHITE; frac = 0.7f; background = oval("#393939")
                 setOnClickListener { stopRec(false) }
-            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(16) })
             addView(IconView(this@MainActivity).apply {
-                kind = 4; tint = Color.WHITE; background = oval("#4F8BFF")
+                kind = 4; tint = Color.WHITE; frac = 0.9f; background = oval("#3566EF")
                 setOnClickListener { stopRec(true) }
-            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(6) })
         }
         composer.addView(recRow, LinearLayout.LayoutParams(-1, -2))
         // bolte samay keyboard khula rakhne ke liye ek anokha chhota dabba (dikhta nahi) jis par focus tik jaata hai
@@ -5119,7 +5137,7 @@ class MainActivity : Activity() {
             })
         }
         composer.addView(kbAnchor, LinearLayout.LayoutParams(dp(1), dp(1)))
-        plusBtn = icon(1, 44) { showPlus() }
+        plusBtn = icon(1, 40) { showPlus() }.also { (it as IconView).frac = 0.75f }
         input = EditText(this).apply {
             hint = "Ask AI"
             setHintTextColor(Color.parseColor("#9A9AA2"))
@@ -5130,7 +5148,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             // keyboard ka Enter sirf nayi line likhta hai (bhejna sirf upar wale teer / send button se)
             imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            setPadding(dp(6), dp(12), dp(6), dp(12))
+            setPadding(dp(6), dp(9), dp(6), dp(9))
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -5140,13 +5158,15 @@ class MainActivity : Activity() {
                 }
             })
         }
-        composerMic = icon(2, 44) { startRec() }
-        voiceBtn = icon(3, 44) { if (Act.running) AssistantService.engine?.cancelRequest() else sendInput() }
-        voiceBtn.tint = Color.WHITE
-        voiceBtn.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#4F8BFF"))
+        composerMic = icon(2, 40) { startRec() }.also {
+            (it as IconView).frac = 0.75f
+            it.layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(12) }
         }
+        voiceBtn = icon(3, 32) { if (Act.running) AssistantService.engine?.cancelRequest() else sendInput() }
+        voiceBtn.frac = 0.95f
+        voiceBtn.layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { topMargin = dp(4); bottomMargin = dp(4); rightMargin = dp(6) }
+        voiceBtn.tint = Color.WHITE
+        voiceBtn.background = oval("#3566EF")
         // input apni jagah par rehta hai (keyboard nahi hilta); plus / mic / send ek hi jagah: ek line mein side par, lambe text mein neeche ki patti mein
         leftSlot = LinearLayout(this).apply { gravity = Gravity.BOTTOM }
         rightSlot = LinearLayout(this).apply { gravity = Gravity.BOTTOM }
@@ -5166,6 +5186,7 @@ class MainActivity : Activity() {
         root.addView(composer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(14)
             topMargin = dp(10)
+            leftMargin = -dp(4); rightMargin = -dp(4)   // root ki 16dp padding ke bawajood pill kinaare se 12dp
         })
 
         // status bar, navigation bar aur keyboard ke hisaab se jagah chhodo
