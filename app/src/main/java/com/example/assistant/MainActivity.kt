@@ -69,6 +69,19 @@ class IconView(ctx: Context) : View(ctx) {
         when (kind) {
             0 -> { c.drawLine(4f, 9f, 20f, 9f, p); c.drawLine(4f, 15f, 20f, 15f, p) }
             100 -> { p.strokeWidth = 2.3f; c.drawLine(4f, 7.5f, 21f, 7.5f, p); c.drawLine(4f, 16.5f, 15f, 16.5f, p); p.strokeWidth = 1.8f }
+            // 110 Library: teen kitaabon ki spine (do seedhi, ek tirchi), ChatGPT jaisa
+            110 -> {
+                c.drawRoundRect(RectF(3.5f, 4.5f, 8.5f, 19.5f), 1.5f, 1.5f, p)
+                c.drawRoundRect(RectF(10f, 4.5f, 15f, 19.5f), 1.5f, 1.5f, p)
+                c.save(); c.rotate(-18f, 18.5f, 12f)
+                c.drawRoundRect(RectF(16f, 4.5f, 21f, 19.5f), 1.5f, 1.5f, p)
+                c.restore()
+            }
+            // 111 Projects: folder (gol kone + upar ki patti)
+            111 -> {
+                c.drawRoundRect(RectF(3f, 5.5f, 21f, 19.5f), 3f, 3f, p)
+                c.drawLine(3f, 9.5f, 21f, 9.5f, p)
+            }
             11 -> {
                 c.drawLine(4f, 8f, 20f, 8f, p); c.drawLine(4f, 16f, 20f, 16f, p)
                 c.drawCircle(15f, 8f, 2.2f, p); c.drawCircle(9f, 16f, 2.2f, p)
@@ -2639,9 +2652,9 @@ class MainActivity : Activity() {
         top.addView(searchBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
         col.addView(top, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         col.addView(sideRow(13, "#E8EAED", "Images") { dlg.dismiss(); showImages() })
-        col.addView(sideRow(41, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
+        col.addView(sideRow(110, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
         col.addView(sideRow(90, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
-        col.addView(sideRow(41, "#E8EAED", "Projects") { dlg.dismiss(); showProjects() })
+        col.addView(sideRow(111, "#E8EAED", "Projects") { dlg.dismiss(); showProjects() })
         col.addView(sideRow(92, "#E8EAED", "Code") { dlg.dismiss(); showCodeScreen() })
         col.addView(sideRow(30, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
         col.addView(sideRow(30, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
@@ -2663,7 +2676,7 @@ class MainActivity : Activity() {
         val pinnedProjects = Projects.all(sp).filter { it.pin }
         if (pinned.isNotEmpty() || pinnedProjects.isNotEmpty()) {
             mid.addView(sideHeader("Pinned"))
-            pinnedProjects.forEach { pr -> mid.addView(sideRow(41, "#9AA0A6", pr.name) { dlg.dismiss(); showProject(pr.id) }) }
+            pinnedProjects.forEach { pr -> mid.addView(sideRow(111, "#9AA0A6", pr.name) { dlg.dismiss(); showProject(pr.id) }) }
             pinned.take(5).forEach { mid.addView(chatRow(it)) }
         }
         mid.addView(sideHeader("Chats"))
