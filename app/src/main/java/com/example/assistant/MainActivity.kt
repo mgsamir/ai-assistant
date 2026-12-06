@@ -4353,6 +4353,9 @@ class MainActivity : Activity() {
         return dlg
     }
 
+    // false = profile sheet mein sirf photo + naam; options (Settings, Memory, Usage, Phone access, Delete, About) chhupe hain, code nahi hataya
+    private val SHOW_ACCOUNT_OPTIONS = false
+
     private fun showAccount() {
         val p = getSharedPreferences("p", Context.MODE_PRIVATE)
         val dlg = fullDlg()
@@ -4402,13 +4405,13 @@ class MainActivity : Activity() {
             card.addView(nameV, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-            list.addView(accGroup(listOf(
+            if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
                 AccRow(60, "Settings", "") { showSettings() },
                 AccRow(61, "Saved memory", "") { showMemory() },
                 AccRow(62, "Usage", "") { showUsage() },
                 AccRow(63, "Phone access", "") { showAccess() }
             )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            list.addView(accGroup(listOf(
+            if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
                 AccRow(64, "Delete all chats", "") {
                     android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all chats?")
                         .setMessage("This cannot be undone.")
@@ -4416,7 +4419,7 @@ class MainActivity : Activity() {
                         .setNegativeButton("Cancel", null).show()
                 }
             )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            list.addView(accGroup(listOf(
+            if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
                 AccRow(66, "About", "") {
                     val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
                     android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Ai Assistant")
