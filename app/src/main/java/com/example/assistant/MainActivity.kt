@@ -2703,7 +2703,7 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#A855F7")) }
             addView(TextView(this@MainActivity).apply { text = "AI"; textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
                 FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            // tap par kuch nahi hota (pehle yahan Settings khulti thi)
+            setOnClickListener { dlg.dismiss(); showSettings() }
         }
         bottom.addView(avatar, LinearLayout.LayoutParams(dp(50), dp(50)).apply { leftMargin = dp(10) })
         col.addView(bottom, LinearLayout.LayoutParams(-1, -2))
@@ -4221,6 +4221,32 @@ class MainActivity : Activity() {
         }
         draw = {
             list.removeAllViews()
+            // account: photo, naam, aur pehle chhupe hue options (Saved memory, Usage, Phone access, Delete all chats, About)
+            header("ACCOUNT")
+            row("Profile photo", "Tap to change") { pick(105) }
+            row("Your name", p.getString("user_name", "")?.takeIf { it.isNotBlank() } ?: "Not set") {
+                val et = EditText(this).apply {
+                    setText(p.getString("user_name", "") ?: ""); setSelection(text.length); setTextColor(Color.WHITE); setSingleLine(true)
+                    setPadding(dp(24), dp(16), dp(24), dp(16))
+                }
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Your name").setView(et)
+                    .setPositiveButton("Save") { _, _ -> p.edit().putString("user_name", et.text.toString().trim().take(30)).apply(); draw() }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            row("Saved memory", "") { showMemory() }
+            row("Usage", "") { showUsage() }
+            row("Phone access", "") { showAccess() }
+            row("Delete all chats", "This cannot be undone") {
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all chats?")
+                    .setMessage("This cannot be undone.")
+                    .setPositiveButton("Delete") { _, _ -> Chats.clearAll(p); newChat(); dlg.dismiss() }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            row("About", "") {
+                val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Ai Assistant")
+                    .setMessage("Version $v").setPositiveButton("OK", null).show()
+            }
             header("LANGUAGE")
             val langs = listOf("" to "Auto", "English" to "English", "Hindi" to "Hindi")
             row("Reply language", langs.first { it.first == (p.getString("lang", "") ?: "") }.second) {
