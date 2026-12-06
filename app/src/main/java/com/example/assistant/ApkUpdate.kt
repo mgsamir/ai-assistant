@@ -30,7 +30,7 @@ object ApkUpdate {
     private const val OWNER = "mgsamir"
     private const val REPO = "ai-assistant"
     private const val WORKFLOW = "blank.yml"          // .github/workflows/ ki file ka naam
-    private const val ARTIFACT = "my-assistant-apk"
+    private const val ARTIFACT = "assistant-apk"
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
