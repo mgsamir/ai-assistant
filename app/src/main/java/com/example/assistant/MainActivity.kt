@@ -2703,7 +2703,7 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#A855F7")) }
             addView(TextView(this@MainActivity).apply { text = "AI"; textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
                 FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            setOnClickListener { dlg.dismiss(); showSettings() }
+            // tap par kuch nahi hota (pehle yahan Settings khulti thi)
         }
         bottom.addView(avatar, LinearLayout.LayoutParams(dp(50), dp(50)).apply { leftMargin = dp(10) })
         col.addView(bottom, LinearLayout.LayoutParams(-1, -2))
@@ -4385,28 +4385,21 @@ class MainActivity : Activity() {
             val badge = FrameLayout(this).apply { background = oval("#2A2A2E") }
             badge.addView(IconView(this).apply { kind = 32; tint = Color.WHITE }, FrameLayout.LayoutParams(-1, -1))
             holder.addView(badge, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.END or Gravity.BOTTOM))
-            holder.setOnClickListener { pick(105) }
-            holder.setOnLongClickListener { if (photo.exists()) { photo.delete(); showProfile() }; true }
+            // photo badalna band: tap / long-press par kuch nahi (pick(105) aur delete dono hataye, code ki jagah comment)
             card.addView(holder, LinearLayout.LayoutParams(dp(58), dp(58)))
             val nameV = TextView(this).apply {
                 text = if (name.isNotBlank()) name else "Your name"
                 textSize = 19f; typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (name.isNotBlank()) Color.WHITE else Color.parseColor("#8E8E96"))
-                setOnClickListener {
-                    val et = EditText(this@MainActivity).apply {
-                        setText(name); setSelection(text.length); setTextColor(Color.WHITE); setSingleLine(true)
-                        setPadding(dp(24), dp(16), dp(24), dp(16))
-                    }
-                    android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Your name").setView(et)
-                        .setPositiveButton("Save") { _, _ -> p.edit().putString("user_name", et.text.toString().trim().take(30)).apply(); showProfile() }
-                        .setNegativeButton("Cancel", null).show()
-                }
+                // naam badalna band: tap par kuch nahi
             }
             card.addView(nameV, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
+            list.addView(accGroup(listOf(
+                AccRow(60, "Settings", "") { showSettings() }
+            )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
             if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
-                AccRow(60, "Settings", "") { showSettings() },
                 AccRow(61, "Saved memory", "") { showMemory() },
                 AccRow(62, "Usage", "") { showUsage() },
                 AccRow(63, "Phone access", "") { showAccess() }
