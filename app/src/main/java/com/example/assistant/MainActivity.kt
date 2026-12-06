@@ -77,6 +77,36 @@ class IconView(ctx: Context) : View(ctx) {
                 c.drawRoundRect(RectF(16f, 4.5f, 21f, 19.5f), 1.5f, 1.5f, p)
                 c.restore()
             }
+            // 112 chat bubble (pinned chats), ChatGPT jaisa
+            112 -> {
+                c.drawPath(Path().apply {
+                    moveTo(12f, 3.5f)
+                    cubicTo(6.8f, 3.5f, 3f, 7f, 3f, 11.6f)
+                    cubicTo(3f, 13.6f, 3.8f, 15.4f, 5.1f, 16.8f)
+                    lineTo(4.2f, 20.3f)
+                    lineTo(8f, 19f)
+                    cubicTo(9.2f, 19.5f, 10.6f, 19.7f, 12f, 19.7f)
+                    cubicTo(17.2f, 19.7f, 21f, 16.2f, 21f, 11.6f)
+                    cubicTo(21f, 7f, 17.2f, 3.5f, 12f, 3.5f)
+                    close()
+                }, p)
+            }
+            // 113 Images: do photo ek ke peeche ek
+            113 -> {
+                c.drawRoundRect(RectF(8f, 3f, 21f, 16f), 3f, 3f, p)
+                c.drawRoundRect(RectF(3f, 8f, 16f, 21f), 3f, 3f, p)
+                c.drawCircle(7.8f, 12.2f, 1.2f, p)
+                c.drawLine(3.5f, 18.5f, 8.5f, 14.5f, p); c.drawLine(8.5f, 14.5f, 12.5f, 17.5f, p); c.drawLine(12.5f, 17.5f, 15.5f, 15f, p)
+            }
+            // 114 New chat: square + pencil
+            114 -> {
+                c.drawPath(Path().apply { moveTo(11f, 4.5f); lineTo(8f, 4.5f); cubicTo(5.8f, 4.5f, 4.5f, 5.8f, 4.5f, 8f); lineTo(4.5f, 16f); cubicTo(4.5f, 18.2f, 5.8f, 19.5f, 8f, 19.5f); lineTo(16f, 19.5f); cubicTo(18.2f, 19.5f, 19.5f, 18.2f, 19.5f, 16f); lineTo(19.5f, 13f) }, p)
+                c.drawLine(9.5f, 14.5f, 10f, 11.5f, p); c.drawLine(10f, 11.5f, 18f, 3.5f, p)
+                c.drawLine(9.5f, 14.5f, 12.5f, 14f, p); c.drawLine(12.5f, 14f, 20.5f, 6f, p)
+                c.drawLine(18f, 3.5f, 20.5f, 6f, p)
+            }
+            // 115 Search: seedha magnifier
+            115 -> { c.drawCircle(11f, 11f, 7f, p); c.drawLine(16.2f, 16.2f, 21f, 21f, p) }
             // 111 Projects: folder (gol kone + upar ki patti)
             111 -> {
                 c.drawRoundRect(RectF(3f, 5.5f, 21f, 19.5f), 3f, 3f, p)
@@ -2513,15 +2543,19 @@ class MainActivity : Activity() {
     // ---- sidebar ki chhoti helper cheezein ----
     private fun sideRow(kind: Int, tint: String, label: String, onClick: () -> Unit): LinearLayout {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(12), dp(10), dp(12)) }
-        row.addView(IconView(this).apply { this.kind = kind; this.tint = Color.parseColor(tint) }, LinearLayout.LayoutParams(dp(26), dp(26)))
-        row.addView(TextView(this).apply { text = label; textSize = 16f; setTextColor(Color.parseColor("#E8EAED")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+        // kind < 0: bina icon wali row (chats), text icon ki jagah se hi shuru hota hai
+        if (kind >= 0) row.addView(IconView(this).apply { this.kind = kind; this.frac = 0.95f; this.tint = Color.parseColor(tint) }, LinearLayout.LayoutParams(dp(28), dp(28)))
+        row.addView(TextView(this).apply { text = label; textSize = SIDE_TEXT; setTextColor(Color.parseColor("#E8EAED")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = if (kind >= 0) dp(16) else 0 })
         row.setOnClickListener { onClick() }
         return row
     }
 
+    // sidebar mein har text (rows, Pinned, Chats) ek hi size ka
+    private val SIDE_TEXT = 16f
+
     private fun sideHeader(t: String): TextView = TextView(this).apply {
-        text = t; textSize = 13f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(dp(10), dp(18), 0, dp(6))
+        text = t; textSize = SIDE_TEXT; setTextColor(Color.parseColor("#E8EAED")); setPadding(dp(10), dp(24), 0, dp(6))
     }
 
     // ---- Customize: grouped rounded cards (screenshot jaisa), sab purane menu options yahin hain ----
@@ -2642,18 +2676,18 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#202124"))
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(TextView(this).apply { text = "Ai Assistant"; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+        top.addView(TextView(this).apply { text = "Ai Assistant"; textSize = 26f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             LinearLayout.LayoutParams(0, -2, 1f))
         val searchBtn = FrameLayout(this).apply {
             background = oval("#303134")
-            addView(IconView(this@MainActivity).apply { kind = 31; tint = Color.WHITE }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            addView(IconView(this@MainActivity).apply { kind = 115; frac = 0.95f; tint = Color.WHITE }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
             setOnClickListener { dlg.dismiss(); showChatHistory() }
         }
-        top.addView(searchBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
+        top.addView(searchBtn, LinearLayout.LayoutParams(dp(48), dp(48)))
         col.addView(top, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        col.addView(sideRow(13, "#E8EAED", "Images") { dlg.dismiss(); showImages() })
+        col.addView(sideRow(113, "#E8EAED", "Images") { dlg.dismiss(); showImages() })
         col.addView(sideRow(110, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
-        col.addView(sideRow(90, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
+        col.addView(sideRow(11, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
         col.addView(sideRow(111, "#E8EAED", "Projects") { dlg.dismiss(); showProjects() })
         col.addView(sideRow(92, "#E8EAED", "Code") { dlg.dismiss(); showCodeScreen() })
         col.addView(sideRow(30, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
@@ -2664,7 +2698,7 @@ class MainActivity : Activity() {
         val all = Chats.all(sp)
         val pinned = all.filter { it.pin }
         val recent = all.filter { !it.pin }.take(15)
-        fun chatRow(o: Chats.C): LinearLayout = sideRow(26, "#9AA0A6", o.title) {
+        fun chatRow(o: Chats.C, ic: Int = -1): LinearLayout = sideRow(ic, "#E8EAED", o.title) {
             val e = AssistantService.engine
             if (e != null) {
                 Chats.setCur(sp, o.id)
@@ -2676,15 +2710,15 @@ class MainActivity : Activity() {
         val pinnedProjects = Projects.all(sp).filter { it.pin }
         if (pinned.isNotEmpty() || pinnedProjects.isNotEmpty()) {
             mid.addView(sideHeader("Pinned"))
-            pinnedProjects.forEach { pr -> mid.addView(sideRow(111, "#9AA0A6", pr.name) { dlg.dismiss(); showProject(pr.id) }) }
-            pinned.take(5).forEach { mid.addView(chatRow(it)) }
+            pinnedProjects.forEach { pr -> mid.addView(sideRow(111, "#E8EAED", pr.name) { dlg.dismiss(); showProject(pr.id) }) }
+            pinned.take(5).forEach { mid.addView(chatRow(it, 112)) }
         }
         mid.addView(sideHeader("Chats"))
         if (recent.isEmpty()) mid.addView(TextView(this).apply {
             text = "No chats yet"; textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(dp(10), dp(6), 0, dp(6))
         })
         recent.forEach { mid.addView(chatRow(it)) }
-        mid.addView(sideRow(26, "#9AA0A6", "See all chats") { dlg.dismiss(); showChatHistory() })
+        mid.addView(sideRow(-1, "#E8EAED", "See all chats") { dlg.dismiss(); showChatHistory() })
         col.addView(ScrollView(this).apply { addView(mid) }, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // neeche: New chat (neela pill) aur profile ka gol avatar
@@ -2693,19 +2727,24 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(12), dp(22), dp(12))
             background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(Color.parseColor("#3B6EF5")) }
-            addView(IconView(this@MainActivity).apply { kind = 1; tint = Color.WHITE }, LinearLayout.LayoutParams(dp(22), dp(22)))
-            addView(TextView(this@MainActivity).apply { text = "New chat"; textSize = 16f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+            addView(IconView(this@MainActivity).apply { kind = 114; frac = 0.95f; tint = Color.WHITE }, LinearLayout.LayoutParams(dp(26), dp(26)))
+            addView(TextView(this@MainActivity).apply { text = "Chat"; textSize = SIDE_TEXT; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
                 LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
             setOnClickListener { dlg.dismiss(); newChat() }
         }
         bottom.addView(newBtn, LinearLayout.LayoutParams(0, -2, 1f))
+        // avatar: bahar halka ring, andar purple gola jis par "MS"
         val avatar = FrameLayout(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#A855F7")) }
-            addView(TextView(this@MainActivity).apply { text = "AI"; textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
-                FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#2B2B2F")); setStroke(dp(1), Color.parseColor("#4A4A50")) }
+            val inner = FrameLayout(this@MainActivity).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#A855F7")) }
+                addView(TextView(this@MainActivity).apply { text = "MS"; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+                    FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            }
+            addView(inner, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
             setOnClickListener { dlg.dismiss(); showSettings() }
         }
-        bottom.addView(avatar, LinearLayout.LayoutParams(dp(50), dp(50)).apply { leftMargin = dp(10) })
+        bottom.addView(avatar, LinearLayout.LayoutParams(dp(54), dp(54)).apply { leftMargin = dp(10) })
         col.addView(bottom, LinearLayout.LayoutParams(-1, -2))
 
         dlg.setContentView(col)
