@@ -32,11 +32,16 @@ object AgentHub {
     private val linuxHints = Regex("(?i)\\b(linux|terminal|shell|cli|battery|storage|free space|network|wifi|script|process|ps aux|df -h|uptime|installed apps?)\\b")
     private val runCmd = Regex("(?i)^\\s*(run|execute|chalao)\\s+(.+)$")
 
-    /** Which specialist(s) this request belongs to; BOTH when it touches both areas (e.g. "scan for malware AND check my network"). */
+    /**
+     * Which specialist(s) this request belongs to; BOTH only when it clearly touches both areas
+     * (e.g. "scan for malware AND check my network"). A vague request with no keyword for either
+     * area goes to the Linux Agent alone: its checks are cheap read-only facts, while the Security
+     * Agent runs a full phone threat scan and must only run when the user asked for security.
+     */
     fun classify(q: String): Which {
         val sec = securityHints.containsMatchIn(q)
         val lin = linuxHints.containsMatchIn(q)
-        return when { sec && lin -> Which.BOTH; sec -> Which.SECURITY; lin -> Which.LINUX; else -> Which.BOTH }
+        return when { sec && lin -> Which.BOTH; sec -> Which.SECURITY; else -> Which.LINUX }
     }
 
     /** Device/app threat checks, defensive threat-intel lookups and the repo self-audit -- all read-only. */
