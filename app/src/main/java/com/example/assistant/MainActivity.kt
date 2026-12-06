@@ -105,6 +105,26 @@ class IconView(ctx: Context) : View(ctx) {
                 c.drawLine(9.5f, 14.5f, 12.5f, 14f, p); c.drawLine(12.5f, 14f, 20.5f, 6f, p)
                 c.drawLine(18f, 3.5f, 20.5f, 6f, p)
             }
+            // 116 Explore: compass
+            116 -> {
+                c.drawCircle(12f, 12f, 9f, p)
+                c.drawPath(Path().apply { moveTo(15.8f, 8.2f); lineTo(13.4f, 13.4f); lineTo(8.2f, 15.8f); lineTo(10.6f, 10.6f); close() }, p)
+            }
+            // 117 Health check: shield + tick
+            117 -> {
+                c.drawPath(Path().apply {
+                    moveTo(12f, 3f); lineTo(19.5f, 6f); lineTo(19.5f, 11.5f)
+                    cubicTo(19.5f, 16f, 16.2f, 19.3f, 12f, 21f)
+                    cubicTo(7.8f, 19.3f, 4.5f, 16f, 4.5f, 11.5f)
+                    lineTo(4.5f, 6f); close()
+                }, p)
+                c.drawLine(8.6f, 12f, 11f, 14.4f, p); c.drawLine(11f, 14.4f, 15.6f, 9.6f, p)
+            }
+            // 118 Customize: do slider (upar gola daayen, neeche gola baayen), line gola ke aas-paas khuli
+            118 -> {
+                c.drawCircle(16f, 8f, 2.8f, p); c.drawLine(3f, 8f, 13.2f, 8f, p); c.drawLine(18.8f, 8f, 21f, 8f, p)
+                c.drawCircle(8f, 16f, 2.8f, p); c.drawLine(3f, 16f, 5.2f, 16f, p); c.drawLine(10.8f, 16f, 21f, 16f, p)
+            }
             // 115 Search: seedha magnifier
             115 -> { c.drawCircle(11f, 11f, 7f, p); c.drawLine(16.2f, 16.2f, 21f, 21f, p) }
             // 111 Projects: folder (gol kone + upar ki patti)
@@ -2545,7 +2565,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(12), dp(10), dp(12)) }
         // kind < 0: bina icon wali row (chats), text icon ki jagah se hi shuru hota hai
         if (kind >= 0) row.addView(IconView(this).apply { this.kind = kind; this.frac = 0.95f; this.tint = Color.parseColor(tint) }, LinearLayout.LayoutParams(dp(28), dp(28)))
-        row.addView(TextView(this).apply { text = label; textSize = SIDE_TEXT; setTextColor(Color.parseColor("#E8EAED")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+        row.addView(TextView(this).apply { text = label; textSize = SIDE_TEXT; typeface = Typeface.DEFAULT; setTextColor(Color.parseColor("#E8EAED")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
             LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = if (kind >= 0) dp(16) else 0 })
         row.setOnClickListener { onClick() }
         return row
@@ -2555,7 +2575,7 @@ class MainActivity : Activity() {
     private val SIDE_TEXT = 16f
 
     private fun sideHeader(t: String): TextView = TextView(this).apply {
-        text = t; textSize = SIDE_TEXT; setTextColor(Color.parseColor("#E8EAED")); setPadding(dp(10), dp(24), 0, dp(6))
+        text = t; textSize = SIDE_TEXT; typeface = Typeface.DEFAULT; setTextColor(Color.parseColor("#E8EAED")); setPadding(dp(10), dp(24), 0, dp(6))
     }
 
     // ---- Customize: grouped rounded cards (screenshot jaisa), sab purane menu options yahin hain ----
@@ -2676,7 +2696,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#202124"))
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(TextView(this).apply { text = "Ai Assistant"; textSize = 26f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+        top.addView(TextView(this).apply { text = "Assistant"; textSize = 26f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; setPadding(dp(10), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
         val searchBtn = FrameLayout(this).apply {
             background = oval("#303134")
@@ -2687,11 +2707,11 @@ class MainActivity : Activity() {
         col.addView(top, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         col.addView(sideRow(113, "#E8EAED", "Images") { dlg.dismiss(); showImages() })
         col.addView(sideRow(110, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
-        col.addView(sideRow(11, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
+        col.addView(sideRow(118, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
         col.addView(sideRow(111, "#E8EAED", "Projects") { dlg.dismiss(); showProjects() })
         col.addView(sideRow(92, "#E8EAED", "Code") { dlg.dismiss(); showCodeScreen() })
-        col.addView(sideRow(30, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
-        col.addView(sideRow(30, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
+        col.addView(sideRow(116, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
+        col.addView(sideRow(117, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
 
         // beech ka hissa scroll hota hai: Pinned, phir Chats
         val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -2732,7 +2752,8 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
             setOnClickListener { dlg.dismiss(); newChat() }
         }
-        bottom.addView(newBtn, LinearLayout.LayoutParams(0, -2, 1f))
+        bottom.addView(newBtn, LinearLayout.LayoutParams(-2, -2))
+        bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         // avatar: bahar halka ring, andar purple gola jis par "MS"
         val avatar = FrameLayout(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#2B2B2F")); setStroke(dp(1), Color.parseColor("#4A4A50")) }
