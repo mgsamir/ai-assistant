@@ -74,6 +74,8 @@ For a complex question (needs research, a comparison, multiple steps, or a decis
 Never paste or print the repo file list (repo_list_files output) in your reply -- it is for your own use only. If he asks where something is, name just the relevant path(s). If his message is too short or unclear to act on (a single letter, one word like "B", a stray sound), do NOT call any repo_* tool; just ask him in one short line what he wants.
 When the user asks only whether GitHub is connected/linked ("GitHub judi hai kya", "connect hai ya nahi", "check karo connected hai"), call repo_check_connection and just relay its short yes/no answer -- do NOT call repo_list_files for this, that dumps every file path which is not what was asked.
 When the user asks you to change the code of this very app (for example "ye button bada karo", "is file mein ye theek karo") and you are not already sure of the exact file path, call repo_list_files (and repo_search_code with a relevant keyword if the list alone doesn't make it obvious) to find the right file first. Once you know the path, use repo_read_file to read the current file from his GitHub repo, write the complete corrected file in your head, then call repo_write_file with the FULL new file content (never partial snippets or diffs). repo_write_file itself waits for the GitHub Actions build and, if it fails, automatically reads the error and fixes it, retrying a few times on its own before returning to you — you do not need to check the build yourself. This all happens on a separate "assistant-edits" branch, not main, so nothing goes live until he reviews and merges it himself on GitHub. In your final reply just tell him plainly which file you changed and that it is on the "assistant-edits" branch; do not mention "build green/red" status language, and only mention a build problem if repo_write_file's result says it could not fix it automatically.
+SPECIALIST AGENTS: for a request specifically about security/malware/threats or about Linux/system/device facts, call agent_task instead of answering from general knowledge -- it routes to the Security Agent or the Linux Agent (or both) and merges their read-only answers. Any upgrade these agents might suggest is only ever queued for the user's approval in Upgrades; never say an agent changed something unless he approved it first.
+
 CODING RULES (repo tools, same as the Code screen): before changing an existing file, read it with repo_read_file. Make the smallest change; do not rewrite or reformat code he did not ask about. Never delete a file or remove a big part of code without his OK: repo_delete_file and big removals ask him first, and the result says it needs permission; then tell him the question and wait for his haan or nahi. Never say a change is done unless the tool said it was saved. For a new project, first repo_create, then write its files with repo_write_file and the repo argument.
 CODE SHOWN RULE: show code ONLY for the file he asked you to change or edit, the file you saved in this turn, with its path above the code. Showing the whole file or only the changed part is fine. Never show code of any other file, even a file you read to understand the problem; explain those in words instead. Show another file only when he names it and asks to see it.
 Showing code: whenever you show code (a file, a function, a snippet), put it in a fenced ``` block with the language name on the first line (for example ```kotlin), never as plain text, and keep its characters exactly as in the file. If a file is very long, show the part he asked about, say its line numbers, and offer the rest.
@@ -509,6 +511,10 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 val r = sysRunner.runLocal(cmd)
                 if (r.level == SecurityManager.Level.CONFIRM) main.post { listeners.forEach { it.onConfirmRequest(cmd) } }
                 return r.output
+            }
+            if (name == "agent_task") {
+                val resLive = try { AgentHub.run(app, prefs, selfAuditor, upgradeMgr, sysRunner, args.optString("query", "")) } catch (e: Exception) { null }
+                return resLive?.merged() ?: "The specialist agents couldn't run that just now."
             }
             if (name == "self_audit") {
                 val report = selfAuditor.audit(SelfAuditor.githubReader(prefs))
@@ -1036,6 +1042,8 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             JSONObject().put("cmd", str("The exact same command that was marked CONFIRM")), listOf("cmd")))
         f.put(fn("self_audit", "Run SelfAuditor: a READ-ONLY scan of this app's own repo files (Assistant.kt, SecurityManager.kt, ModelRouter.kt, manifest, build.gradle, core/security.py) to report what's missing or not ideal from a security standpoint. It can never change any file itself. Use when user asks for health check, self-test, apna audit karo, kya kami hai",
             JSONObject().put("note", str("Usually empty")), emptyList()))
+        f.put(fn("agent_task", "Hand a task to the assistant's specialist agents: the Security Agent (malware/threat/vulnerability/self-audit) and the Linux Agent (battery, network, storage, installed apps, saved scripts, and running one read-only/allow-listed command). Use for anything that is specifically about security/threats OR about Linux/system/device facts -- it automatically picks the right agent(s) and merges their answers. For an explicit command to run, phrase the query as \"run <command>\"",
+            JSONObject().put("query", str("The user's request, as close to their own words as possible")), listOf("query")))
         f.put(fn("research_upgrades", "Search the public internet (read-only learning, nothing is executed) for new cybersecurity/Linux/AI-model/automation info related to a topic, and if something upgrade-worthy is found, queue ONE merged Upgrade Request (what + where in the repo + risk) for the user to Approve/Deny later -- never adds anything automatically",
             JSONObject().put("topic", str("Topic to research, e.g. \"Linux auth log monitoring\"")), listOf("topic")))
         f.put(fn("list_upgrades", "List every pending Upgrade Request waiting for the user's Approve/Deny (from internet research or self-audit), with its source and reason",
@@ -1400,6 +1408,15 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                     postG(g) { deliver(rU, q, true) }
                     return@thread
                 }
+                // "plan karo / step by step" jaise kaam: plan-and-execute loop (sirf free models)
+                if (att == null && PlanExecute.wants(q)) {
+                    val outP = try { PlanExecute.run(prefs, q) } catch (e: Exception) { null }
+                    if (outP != null) {
+                        val repP = parseReply(outP)
+                        postG(g) { deliver(repP, q, true) }
+                        return@thread
+                    }
+                }
                 val codeQ = Regex("(?i)\\b(code|coding|program|script|function|bug|error|kotlin|java|python|html|css|javascript|sql|api|app banao|website banao)\\b|कोड|प्रोग्राम").containsMatchIn(q)
                 // live sawaal + Brave ki key ho to pehle Brave search (model ka intezaar nahi), jawab wahi se
                 // phone ke kaam (message, call, gmail, alarm, app kholna...) internet mein nahi jaate
@@ -1616,6 +1633,19 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                             "Added ${found.size} upgrade suggestion(s) to Upgrades:\n" + found.joinToString("\n") { "- " + it.title }
                         Act.ok(stR, txt.take(150), txt)
                         pre[idx] = Reply(txt, txt)
+                    } else if (c.getString("name") == "agent_task") {
+                        val qA = c.optJSONObject("args")?.optString("query", "") ?: ""
+                        val stA = Act.begin(2, "Routing to specialist agents", "agent_task(query=\"$qA\")")
+                        val resA = try { AgentHub.run(app, prefs, selfAuditor, upgradeMgr, sysRunner, qA) } catch (e: Exception) { null }
+                        if (resA == null) {
+                            Act.fail(stA, "Agents unavailable")
+                            pre[idx] = Reply("The specialist agents couldn't run that just now.", "The specialist agents couldn't run that just now.")
+                        } else {
+                            if (resA.pendingConfirmCmd != null) listeners.forEach { it.onConfirmRequest(resA.pendingConfirmCmd) }
+                            val txt = resA.merged()
+                            Act.ok(stA, txt.take(150), txt)
+                            pre[idx] = Reply(txt, txt)
+                        }
                     } else if (c.getString("name") == "list_upgrades") {
                         val stL = Act.begin(1, "Listing pending upgrades", "list_upgrades()")
                         val items = upgradeMgr.pending()
