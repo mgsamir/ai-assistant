@@ -15,6 +15,15 @@ class AgentHubTest {
     @Test fun requestTouchingBothAreasGoesToBothAgents() {
         assertEquals(AgentHub.Which.BOTH, AgentHub.classify("check for malware and also my network status"))
     }
+    @Test fun vagueRequestRunsOnlyTheLinuxAgentNeverTheSecurityScan() {
+        listOf("help me with my phone", "what's going on", "kuch check karo", "").forEach {
+            assertEquals("\"$it\"", AgentHub.Which.LINUX, AgentHub.classify(it))
+        }
+    }
+    @Test fun securityScanRunsOnlyWithASecurityKeyword() {
+        assertEquals(AgentHub.Which.SECURITY, AgentHub.classify("is this app a scam"))
+        assertEquals(AgentHub.Which.SECURITY, AgentHub.classify("any phishing links on my phone"))
+    }
     @Test fun mergedTextLabelsEachAgentWhenMoreThanOneAnswered() {
         val result = AgentHub.TaskResult(listOf(
             AgentHub.AgentReply("Security Agent", "🛡️", "no threats found"),
