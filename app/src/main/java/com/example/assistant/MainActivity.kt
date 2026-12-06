@@ -5034,7 +5034,7 @@ class MainActivity : Activity() {
             clipToOutline = true
             addView(avatarTxt, FrameLayout.LayoutParams(-1, -1))
             addView(avatarImg, FrameLayout.LayoutParams(-1, -1))
-            setOnClickListener { showAccount() }
+            // home screen avatar: sirf photo dikhta hai, tap par kuch nahi (sheet ab wahan se nahi khulti)
         }
         avatarTxtV = avatarTxt
         header.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))
