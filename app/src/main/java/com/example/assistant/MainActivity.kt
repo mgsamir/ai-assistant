@@ -2583,8 +2583,8 @@ class MainActivity : Activity() {
         group(card(
             row(68, "#F472B6", "Access") { dlg.dismiss(); showAccess() },
             row(30, "#34D399", "Usage") { dlg.dismiss(); showUsage() },
-            row(9, "#9AA0A6", "API keys and settings") { dlg.dismiss(); showSettings() },
-            row(26, "#9AA0A6", "Account") { dlg.dismiss(); showAccount() }
+            row(9, "#9AA0A6", "API keys and settings") { dlg.dismiss(); showSettings() }
+            // "Account" row hata di (dubble tha, profile ka kaam ab Settings → ACCOUNT mein hai)
         ))
         val tools = mutableListOf<View>(
             row(35, "#A78BFA", "Upgrades") { dlg.dismiss(); showUpgradesScreen() },
