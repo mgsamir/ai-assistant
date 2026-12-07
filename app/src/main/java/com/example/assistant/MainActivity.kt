@@ -125,6 +125,17 @@ class IconView(ctx: Context) : View(ctx) {
                 c.drawCircle(16f, 8f, 2.8f, p); c.drawLine(3f, 8f, 13.2f, 8f, p); c.drawLine(18.8f, 8f, 21f, 8f, p)
                 c.drawCircle(8f, 16f, 2.8f, p); c.drawLine(3f, 16f, 5.2f, 16f, p); c.drawLine(10.8f, 16f, 21f, 16f, p)
             }
+            // 119 Notifications: ghanti
+            119 -> {
+                c.drawPath(Path().apply {
+                    moveTo(6f, 16.5f); lineTo(6f, 11f)
+                    cubicTo(6f, 7.4f, 8.6f, 5f, 12f, 5f)
+                    cubicTo(15.4f, 5f, 18f, 7.4f, 18f, 11f)
+                    lineTo(18f, 16.5f); lineTo(19.5f, 18f); lineTo(4.5f, 18f); close()
+                }, p)
+                c.drawLine(12f, 3f, 12f, 5f, p)
+                c.drawArc(RectF(9.5f, 17f, 14.5f, 22f), 0f, 180f, false, p)
+            }
             // 115 Search: seedha magnifier
             115 -> { c.drawCircle(11f, 11f, 7f, p); c.drawLine(16.2f, 16.2f, 21f, 21f, p) }
             // 111 Projects: folder (gol kone + upar ki patti)
@@ -2637,7 +2648,7 @@ class MainActivity : Activity() {
         group(card(
             row(68, "#F472B6", "Access") { dlg.dismiss(); showAccess() },
             row(30, "#34D399", "Usage") { dlg.dismiss(); showUsage() },
-            row(9, "#9AA0A6", "API keys and settings") { dlg.dismiss(); showSettings() },
+            row(9, "#9AA0A6", "API keys and settings") { dlg.dismiss(); showGeneralSettings() },
             row(26, "#9AA0A6", "Account") { dlg.dismiss(); showAccount() }
         ))
         val tools = mutableListOf<View>(
@@ -4219,6 +4230,7 @@ class MainActivity : Activity() {
     }
 
     // left menu ka "Voice" page: ladki / ladke ki awaaz chuno, dabate hi namuna sunao
+    // ---- Settings (sidebar ka MS avatar): ChatGPT jaisa hub - upar Account, neeche group cards ----
     private fun showSettings() {
         val p = getSharedPreferences("p", Context.MODE_PRIVATE)
         val dlg = fullDlg()
@@ -4228,6 +4240,74 @@ class MainActivity : Activity() {
         back.background = oval("#1A1A1A")
         top.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.CENTER_VERTICAL))
         top.addView(TextView(this).apply { text = "Settings"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        root.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun row(lead: View, title: String, value: String = "", onTap: () -> Unit): LinearLayout = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(14), dp(14))
+            addView(lead, LinearLayout.LayoutParams(dp(24), dp(24)))
+            addView(TextView(this@MainActivity).apply { text = title; textSize = 16f; setTextColor(Color.WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+            if (value.isNotEmpty()) addView(TextView(this@MainActivity).apply { text = value; textSize = 14f; setTextColor(Color.parseColor("#8E8E96")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setMaxWidth(dp(150)) })
+            addView(TextView(this@MainActivity).apply { text = "\u203A"; textSize = 22f; setTextColor(Color.parseColor("#8E8E96")); setPadding(dp(6), 0, 0, 0) })
+            setOnClickListener { onTap() }
+        }
+        fun ic(kind: Int): View = IconView(this).apply { this.kind = kind; frac = 0.9f; tint = Color.WHITE }
+        fun card(vararg rows: View) {
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+            }
+            rows.forEachIndexed { i, r ->
+                if (i > 0) c.addView(View(this).apply { setBackgroundColor(Color.parseColor("#3C3C42")) }, LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(56) })
+                c.addView(r)
+            }
+            list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) })
+        }
+        val msAvatar = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#A855F7")) }
+            addView(TextView(this@MainActivity).apply { text = "MS"; textSize = 9f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(-1, -1))
+        }
+        val name = p.getString("user_name", "") ?: ""
+        card(row(msAvatar, "Account", name) { showAccount() })
+        card(
+            row(ic(60), "General") { showGeneralSettings() },
+            row(ic(61), "Saved memory") { showMemory() },
+            row(ic(62), "Usage and limits") { showUsage() },
+            row(ic(119), "Notifications") {
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+                } catch (e: Exception) { }
+            },
+            row(ic(3), "Voice") { showVoices() },
+            row(ic(63), "Phone access") { showAccess() }
+        )
+        card(row(ic(64), "Delete all chats") {
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all chats?")
+                .setMessage("This cannot be undone.")
+                .setPositiveButton("Delete") { _, _ -> Chats.clearAll(p); newChat(); dlg.dismiss() }
+                .setNegativeButton("Cancel", null).show()
+        })
+        card(row(ic(66), "About") {
+            val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Assistant")
+                .setMessage("Version $v").setPositiveButton("OK", null).show()
+        })
+        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        dlg.setContentView(root)
+        dlg.show()
+    }
+
+    // ---- General: purani poori settings (language, voice, API keys, lab, GitHub token...) ----
+    private fun showGeneralSettings() {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        val dlg = fullDlg()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK); setPadding(dp(16), dp(48), dp(16), dp(16)) }
+        val top = FrameLayout(this)
+        val back = icon(23, 40) { dlg.dismiss() }
+        back.background = oval("#1A1A1A")
+        top.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.CENTER_VERTICAL))
+        top.addView(TextView(this).apply { text = "General"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         root.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var draw: () -> Unit
@@ -4478,27 +4558,6 @@ class MainActivity : Activity() {
             card.addView(nameV, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-            list.addView(accGroup(listOf(
-                AccRow(60, "Settings", "") { showSettings() },
-                AccRow(61, "Saved memory", "") { showMemory() },
-                AccRow(62, "Usage", "") { showUsage() },
-                AccRow(63, "Phone access", "") { showAccess() }
-            )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            list.addView(accGroup(listOf(
-                AccRow(64, "Delete all chats", "") {
-                    android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all chats?")
-                        .setMessage("This cannot be undone.")
-                        .setPositiveButton("Delete") { _, _ -> Chats.clearAll(p); newChat(); dlg.dismiss() }
-                        .setNegativeButton("Cancel", null).show()
-                }
-            )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            list.addView(accGroup(listOf(
-                AccRow(66, "About", "") {
-                    val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
-                    android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Assistant")
-                        .setMessage("Version $v").setPositiveButton("OK", null).show()
-                }
-            )), LinearLayout.LayoutParams(-1, -2))
         }
         accountRefresh = { if (dlg.isShowing) draw() }
         dlg.setOnDismissListener { accountRefresh = null }
@@ -5087,7 +5146,7 @@ class MainActivity : Activity() {
             setOnClickListener { showAccount() }
         }
         avatarTxtV = avatarTxt
-        header.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))
+        // profile gola home se hata diya: Account/Settings ab sidebar ke MS avatar se khulte hain
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)))
 
         // ---------- beech ka hissa: baat-cheet ----------
