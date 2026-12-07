@@ -1470,7 +1470,9 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                         return@thread
                     }
                 }
-                val order = if (pick != null && pick.prov == "gemini") listOf(pick.id) + MODELS else MODELS
+                val userPickedGemini = pick != null && pick.prov == "gemini"
+                val order = GeminiOrder.order(if (userPickedGemini) listOf(pick!!.id) + MODELS else MODELS, userPickedGemini)
+                var skipStrong = false
                 val contents = JSONArray()
                 for ((u, a) in history.takeLast(16)) {
                     contents.put(JSONObject().put("role", "user")
@@ -1493,7 +1495,8 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 var resp = ""
                 val t0 = SystemClock.uptimeMillis()
                 for (m in order) {
-                    if (SystemClock.uptimeMillis() - t0 > 40000) break
+                    if (SystemClock.uptimeMillis() - t0 > GeminiOrder.TOTAL_BUDGET_MS) break
+                    if (skipStrong && GeminiOrder.isStrong(m)) continue
                     val stM = Act.begin(3, "Asking " + nameOf(m), "POST generateContent\nModel: " + m + (if (att != null) "\nAttached: " + att.first else "") + "\n\nPrompt:\n" + q.take(400))
                     try {
                         val lvl = Models.think(prefs)
@@ -1504,13 +1507,13 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                             .openConnection() as HttpURLConnection
                         c.requestMethod = "POST"
                         c.connectTimeout = 8000
-                        c.readTimeout = 12000
+                        c.readTimeout = GeminiOrder.readTimeoutMs(m, lvl)
                         c.setRequestProperty("Content-Type", "application/json")
                         c.setRequestProperty("x-goog-api-key", key)
                         c.doOutput = true
                         c.outputStream.use { it.write(rb.toString().toByteArray()) }
                         code = c.responseCode
-                        if (code == 200) okModel = m
+                        if (code == 200) { okModel = m; if (GeminiOrder.isStrong(m)) GeminiOrder.clearSlow() }
                         resp = (if (code == 200) c.inputStream else c.errorStream).bufferedReader().readText()
                         if (code == 200) Usage.hit("gemini", m, try { JSONObject(resp).optJSONObject("usageMetadata")?.optInt("totalTokenCount") ?: 0 } catch (e: Exception) { 0 })
                         if (code == 200) Act.ok(stM, "Answered", resp.take(700)) else Act.fail(stM, "HTTP " + code + (if (code == 503 || code == 429) " (busy), trying the next model" else ""), resp.take(500))
@@ -1518,7 +1521,9 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                     } catch (e: Exception) {
                         code = 0
                         resp = ""
-                        Act.fail(stM, "No connection or timed out", e.message ?: "")
+                        val timedOut = e is java.net.SocketTimeoutException
+                        if (timedOut && GeminiOrder.isStrong(m)) { skipStrong = true; GeminiOrder.markSlow() }
+                        Act.fail(stM, if (timedOut) "Timed out, trying a faster model" else "No connection", e.message ?: "")
                     }
                 }
                 if (code == 200) answeredBy = nameOf(okModel)
