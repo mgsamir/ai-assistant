@@ -4287,6 +4287,32 @@ class MainActivity : Activity() {
         }
         draw = {
             list.removeAllViews()
+            // Photo, name and the options that used to be in the profile sheet
+            header("ACCOUNT")
+            row("Profile photo", "Tap to change", 32) { pick(105) }
+            row("Your name", p.getString("user_name", "")?.takeIf { it.isNotBlank() } ?: "Not set", 26) {
+                val et = EditText(this).apply {
+                    setText(p.getString("user_name", "") ?: ""); setSelection(text.length); setTextColor(Color.WHITE); setSingleLine(true)
+                    setPadding(dp(24), dp(16), dp(24), dp(16))
+                }
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Your name").setView(et)
+                    .setPositiveButton("Save") { _, _ -> p.edit().putString("user_name", et.text.toString().trim().take(30)).apply(); updateGreet(); draw() }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            row("Saved memory", "", 61) { showMemory() }
+            row("Usage", "", 62) { showUsage() }
+            row("Phone access", "", 63) { showAccess() }
+            row("Delete all chats", "This cannot be undone", 64) {
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all chats?")
+                    .setMessage("This cannot be undone.")
+                    .setPositiveButton("Delete") { _, _ -> Chats.clearAll(p); newChat(); dlg.dismiss() }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            row("About", "", 66) {
+                val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
+                android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Assistant")
+                    .setMessage("Version $v").setPositiveButton("OK", null).show()
+            }
             header("LANGUAGE")
             val langs = listOf("" to "Auto", "English" to "English", "Hindi" to "Hindi")
             row("Reply language", langs.first { it.first == (p.getString("lang", "") ?: "") }.second, 112) {
@@ -4419,6 +4445,12 @@ class MainActivity : Activity() {
         return dlg
     }
 
+    // Profile sheet switches. Photo, name and the extra options now live in Settings > ACCOUNT, so these
+    // are off. The code is kept (not deleted); set a flag to true to bring that part of the sheet back.
+    private val PROFILE_EDIT_IN_SHEET = false     // tap photo / name inside the profile sheet
+    private val SHOW_ACCOUNT_OPTIONS = false      // Saved memory, Usage, Phone access, Delete all chats, About
+    private val HOME_AVATAR_OPENS_ACCOUNT = false // tap on the home screen avatar
+
     private fun showAccount() {
         val p = getSharedPreferences("p", Context.MODE_PRIVATE)
         val dlg = fullDlg()
@@ -4448,14 +4480,16 @@ class MainActivity : Activity() {
             val badge = FrameLayout(this).apply { background = oval("#2A2A2E") }
             badge.addView(IconView(this).apply { kind = 32; tint = Color.WHITE }, FrameLayout.LayoutParams(-1, -1))
             holder.addView(badge, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.END or Gravity.BOTTOM))
-            holder.setOnClickListener { pick(105) }
-            holder.setOnLongClickListener { if (photo.exists()) { photo.delete(); showProfile() }; true }
+            if (PROFILE_EDIT_IN_SHEET) {
+                holder.setOnClickListener { pick(105) }
+                holder.setOnLongClickListener { if (photo.exists()) { photo.delete(); showProfile() }; true }
+            }
             card.addView(holder, LinearLayout.LayoutParams(dp(58), dp(58)))
             val nameV = TextView(this).apply {
                 text = if (name.isNotBlank()) name else "Your name"
                 textSize = 19f; typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (name.isNotBlank()) Color.WHITE else Color.parseColor("#8E8E96"))
-                setOnClickListener {
+                if (PROFILE_EDIT_IN_SHEET) setOnClickListener {
                     val et = EditText(this@MainActivity).apply {
                         setText(name); setSelection(text.length); setTextColor(Color.WHITE); setSingleLine(true)
                         setPadding(dp(24), dp(16), dp(24), dp(16))
@@ -4469,12 +4503,14 @@ class MainActivity : Activity() {
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
             list.addView(accGroup(listOf(
-                AccRow(60, "Settings", "") { showSettings() },
+                AccRow(60, "Settings", "") { showSettings() }
+            )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+            if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
                 AccRow(61, "Saved memory", "") { showMemory() },
                 AccRow(62, "Usage", "") { showUsage() },
                 AccRow(63, "Phone access", "") { showAccess() }
             )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            list.addView(accGroup(listOf(
+            if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
                 AccRow(64, "Delete all chats", "") {
                     android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all chats?")
                         .setMessage("This cannot be undone.")
@@ -4482,7 +4518,7 @@ class MainActivity : Activity() {
                         .setNegativeButton("Cancel", null).show()
                 }
             )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            list.addView(accGroup(listOf(
+            if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
                 AccRow(66, "About", "") {
                     val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
                     android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Assistant")
@@ -5078,7 +5114,7 @@ class MainActivity : Activity() {
             clipToOutline = true
             addView(avatarTxt, FrameLayout.LayoutParams(-1, -1))
             addView(avatarImg, FrameLayout.LayoutParams(-1, -1))
-            setOnClickListener { showAccount() }
+            if (HOME_AVATAR_OPENS_ACCOUNT) setOnClickListener { showAccount() }
         }
         avatarTxtV = avatarTxt
         header.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))

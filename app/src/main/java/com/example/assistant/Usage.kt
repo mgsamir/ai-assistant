@@ -152,8 +152,8 @@ object Usage {
             val n = simpleToday(k)
             if (n == 0) null else {
                 val cap = simpleCaps[k]
-                if (cap != null) "- $label: $n / $cap aaj (${if (cap - n <= 5) "kam bacha hai!" else "${cap - n} bache"})"
-                else "- $label: $n aaj"
+                if (cap != null) "- $label: $n / $cap today (${if (cap - n <= 5) "almost out" else "${cap - n} left"})"
+                else "- $label: $n today"
             }
         }
         if (simpleLines.isNotEmpty()) sb.append("\nNews/Search (aaj):\n").append(simpleLines.joinToString("\n"))
