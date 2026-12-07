@@ -1553,7 +1553,7 @@ class MainActivity : Activity() {
                 val cv = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "photo_" + System.currentTimeMillis() + ".jpg")
                     put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/AI Assistant")
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Assistant")
                 }
                 camUri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)
                 i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, camUri)
@@ -1873,7 +1873,7 @@ class MainActivity : Activity() {
             val cv = android.content.ContentValues().apply {
                 put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, kind + "_" + System.currentTimeMillis() + "." + ext)
                 put(android.provider.MediaStore.MediaColumns.MIME_TYPE, out.mime)
-                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, dir + "/AI Assistant")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, dir + "/Assistant")
             }
             val u = contentResolver.insert(col, cv)
             if (u != null) contentResolver.openOutputStream(u)?.use { it.write(out.bytes) }
@@ -3950,7 +3950,7 @@ class MainActivity : Activity() {
                 val cv = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, f.name)
                     put(android.provider.MediaStore.Images.Media.MIME_TYPE, if (f.name.endsWith("png")) "image/png" else "image/jpeg")
-                    if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/AI Assistant")
+                    if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Assistant")
                 }
                 val u = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)
                 if (u != null) { contentResolver.openOutputStream(u)?.use { it.write(f.readBytes()) }; sp.edit().putString("gal_" + f.name, u.toString()).apply() }
@@ -4495,7 +4495,7 @@ class MainActivity : Activity() {
             list.addView(accGroup(listOf(
                 AccRow(66, "About", "") {
                     val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
-                    android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Ai Assistant")
+                    android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Assistant")
                         .setMessage("Version $v").setPositiveButton("OK", null).show()
                 }
             )), LinearLayout.LayoutParams(-1, -2))
@@ -4612,7 +4612,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 29) {
             try {
                 val v = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "Ai Assistant chats.txt")
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "Assistant chats.txt")
                     put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
                     put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
                 }

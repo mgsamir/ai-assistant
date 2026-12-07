@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ai Assistant &mdash; PC Dashboard</title>
+<title>Assistant &mdash; PC Dashboard</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#0a0a0a">
@@ -41,7 +41,7 @@
 </head>
 <body>
 <header>
-  <h1>Ai Assistant &mdash; PC Dashboard</h1>
+  <h1>Assistant &mdash; PC Dashboard</h1>
   <span class="small" id="repoLabel">mgsamir/ai-assistant</span>
   <button class="btn" id="installBtn" style="display:none;margin-left:auto">Install app</button>
 </header>
@@ -345,7 +345,7 @@ async function sendChat(){
   if (!q) return;
   inp.value=''; addMsg('user', q);
   const st=document.getElementById('chatStatus'); st.textContent='Thinking...';
-  const sys = "You are the user's own personal assistant (PC dashboard version of his Android AI Assistant app). Reply clearly and concisely, using headings/bullets when it helps.";
+  const sys = "You are the user's own personal assistant (PC dashboard version of his Android Assistant app). Reply clearly and concisely, using headings/bullets when it helps.";
   try{
     let reply = await askGemini(sys, q);
     if (!reply) reply = await askGroq(sys, q);

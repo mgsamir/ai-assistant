@@ -1,7 +1,7 @@
 {
-  "name": "Ai Assistant Dashboard",
-  "short_name": "Ai Assistant",
-  "description": "Ai Assistant ka PC/web dashboard — chat, files, build, memory, news",
+  "name": "Assistant Dashboard",
+  "short_name": "Assistant",
+  "description": "Assistant ka PC/web dashboard — chat, files, build, memory, news",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
