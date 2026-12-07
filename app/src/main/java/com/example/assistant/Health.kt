@@ -15,6 +15,7 @@ object Health {
         row("OpenRouter key", Extra.openrouter.isNotBlank())
         row("Brave search key", Extra.brave.isNotBlank())
         row("News key (GNews/NewsData)", Extra.gnews.isNotBlank() || Extra.newsdata.isNotBlank())
+        row("Pollinations key (optional)", Extra.polli.isNotBlank())
         val gh = GitHub.checkConnection(p)
         row("GitHub (coding assistant)", gh.ok, gh.text)
         val labUrl = p.getString("lab_url", "") ?: ""

@@ -18,7 +18,7 @@ object News {
 
     private fun gnews(query: String, lang: String): String? {
         val key = Extra.gnews
-        if (key.isEmpty()) return null
+        if (key.isEmpty() || !Usage.hasQuota("news_gnews")) return null   // free plan: 100 requests/day, then NewsData takes over
         val q = URLEncoder.encode(query, "UTF-8")
         val url = if (query.isBlank())
             "https://gnews.io/api/v4/top-headlines?lang=$lang&max=6&token=$key"
@@ -40,7 +40,7 @@ object News {
 
     private fun newsdata(query: String, lang: String): String? {
         val key = Extra.newsdata
-        if (key.isEmpty()) return null
+        if (key.isEmpty() || !Usage.hasQuota("news_newsdata")) return null   // free plan: 200 credits/day
         val q = if (query.isBlank()) "" else "&q=" + URLEncoder.encode(query, "UTF-8")
         val url = "https://newsdata.io/api/1/news?apikey=$key&language=$lang$q"
         val (code, body) = get(url)
@@ -65,6 +65,8 @@ object News {
         if (!r1.isNullOrBlank()) return r1
         val r2 = try { newsdata(query, lang) } catch (e: Exception) { null }
         if (!r2.isNullOrBlank()) return r2
-        return if (r1 == "" || r2 == "") "No news found for \"$query\"." else "Couldn't load the news. Try again in a moment."
+        if (r1 == "" || r2 == "") return "No news found for \"$query\"."
+        val quotaOut = (Extra.gnews.isEmpty() || !Usage.hasQuota("news_gnews")) && (Extra.newsdata.isEmpty() || !Usage.hasQuota("news_newsdata"))
+        return if (quotaOut) "Today's free news limit is used up. It resets tomorrow." else "Couldn't load the news. Try again in a moment."
     }
 }

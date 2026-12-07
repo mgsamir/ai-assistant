@@ -15,3 +15,4 @@ Ye project ki permanent memory hai. Har kaam, naye feature, aur update se pehle 
 - Usage report text is English. CI uses gradle/actions/setup-gradle@v5.
 - CI: Build APK also runs on pull requests into main, so the required `build` check reports on every PR (before this, PRs from branches without a push trigger waited forever).
 - Free models per task fixed (Gemini/Groq/OpenRouter lists verified Dec 2026, router order, VirusTotal usage count) — branch fix-free-models, PR open, not merged.
+- News (GNews 100/day, NewsData 200/day) skips a provider whose free cap is used; Pollinations usage counted — branch fix-free-models, PR #55.
