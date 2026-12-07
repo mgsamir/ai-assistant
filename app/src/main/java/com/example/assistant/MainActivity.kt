@@ -5143,10 +5143,10 @@ class MainActivity : Activity() {
             clipToOutline = true
             addView(avatarTxt, FrameLayout.LayoutParams(-1, -1))
             addView(avatarImg, FrameLayout.LayoutParams(-1, -1))
-            setOnClickListener { showAccount() }
         }
         avatarTxtV = avatarTxt
-        // profile gola home se hata diya: Account/Settings ab sidebar ke MS avatar se khulte hain
+        // profile gola sirf photo dikhata hai (dabane par kuch nahi khulta); photo sidebar ke MS > Settings > Account se badalti hai
+        header.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)))
 
         // ---------- beech ka hissa: baat-cheet ----------
