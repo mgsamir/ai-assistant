@@ -16,3 +16,4 @@ Ye project ki permanent memory hai. Har kaam, naye feature, aur update se pehle 
 - CI: Build APK also runs on pull requests into main, so the required `build` check reports on every PR (before this, PRs from branches without a push trigger waited forever).
 - Free models per task fixed (Gemini/Groq/OpenRouter lists verified Dec 2026, router order, VirusTotal usage count) — branch fix-free-models, PR open, not merged.
 - News (GNews 100/day, NewsData 200/day) skips a provider whose free cap is used; Pollinations usage counted — branch fix-free-models, PR #55.
+- Gemini timeouts (branch fix-gemini-fallback): strong Gemini 3.x models now wait 25s (40s on high thinking) instead of 12s; after one times out the other strong models are skipped for that request and tried last for 5 minutes (GeminiOrder.kt), so a fast model answers right away. A model picked by hand is never reordered. The Summary says "Timed out" vs "No connection". Merged: not yet.
