@@ -2,6 +2,10 @@ name: Build APK
 on:
   push:
     branches: [main, assistant-edits, 'upgrade-**']
+  # Pull requests into main run this workflow too, so the required "build" check reports on the PR.
+  # Without this the check waits forever on branches that push does not cover.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -15,7 +19,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: 8.7
       - name: Restore signing key
