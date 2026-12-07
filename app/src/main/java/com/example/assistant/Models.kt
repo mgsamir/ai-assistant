@@ -13,7 +13,9 @@ object Models {
     fun guessFree(prov: String, id: String, cat: String): Boolean = when (prov) {
         "groq" -> true
         "openai" -> false
-        "gemini" -> cat != "photo" && cat != "video" && cat != "music" && !id.contains("pro")
+        // Gemini free tier (Google pricing page): Flash / Flash-Lite / Gemma text models. Pro, image, video, music and TTS are not free.
+        "gemini" -> cat != "photo" && cat != "video" && cat != "music" && !id.contains("pro") && !id.contains("image") &&
+            !id.contains("tts") && !id.contains("imagen") && !id.contains("veo") && !id.contains("lyria")
         else -> false
     }
 
@@ -38,18 +40,26 @@ object Models {
             }
 
     private val builtin = listOf(
+        // Chat: Gemini (free tier: 3.5 Flash, 3.1 Flash-Lite, 2.5 Flash/Flash-Lite), Groq (gpt-oss, qwen), OpenRouter free (Gemma 4, Nemotron)
         M("gemini", "gemini-3.8-flash", "chat"), M("gemini", "gemini-3.6-flash", "chat"),
-        M("gemini", "gemini-3.5-flash-lite", "chat"), M("gemini", "gemini-2.5-flash", "chat"),
-        M("groq", "llama-3.3-70b-versatile", "chat"), M("groq", "openai/gpt-oss-120b", "chat"),
-        M("groq", "openai/gpt-oss-20b", "chat"), M("groq", "qwen/qwen3.8-27b", "chat"),
+        M("gemini", "gemini-3.5-flash", "chat"), M("gemini", "gemini-3.1-flash-lite", "chat"),
+        M("gemini", "gemini-2.5-flash", "chat"), M("gemini", "gemini-2.5-flash-lite", "chat"),
+        M("groq", "openai/gpt-oss-120b", "chat"), M("groq", "openai/gpt-oss-20b", "chat"),
+        M("groq", "qwen/qwen3.8-27b", "chat"), M("groq", "llama-3.3-70b-versatile", "chat"),
+        M("openrouter", "google/gemma-4-26b-a4b-it:free", "chat", true),
+        M("openrouter", "nvidia/nemotron-3.5-lightning:free", "chat", true),
         M("openai", "gpt-4o-mini", "chat"),
-        M("gemini", "gemini-3.8-flash", "coding"), M("gemini", "gemini-2.5-flash", "coding"),
-        M("groq", "llama-3.3-70b-versatile", "coding"), M("groq", "openai/gpt-oss-120b", "coding"),
-        M("groq", "qwen/qwen3.8-27b", "coding"),
-        M("gemini", "gemini-3.8-flash", "web"), M("gemini", "gemini-2.5-flash", "web"),
+        // Coding: strongest free reasoning first
+        M("gemini", "gemini-3.5-flash", "coding"), M("gemini", "gemini-2.5-flash", "coding"),
+        M("groq", "openai/gpt-oss-120b", "coding"), M("groq", "qwen/qwen3.8-27b", "coding"),
+        M("groq", "llama-3.3-70b-versatile", "coding"),
+        M("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free", "coding", true),
+        M("openrouter", "particle-ai/particle-1:free", "coding", true),
+        // Web search: Gemini Flash with Google grounding (free); Perplexity via OpenRouter is paid
+        M("gemini", "gemini-3.5-flash", "web"), M("gemini", "gemini-2.5-flash", "web"),
         M("openrouter", "perplexity/sonar", "web", false),
         M("gemini", "gemini-2.5-flash-image", "photo"), M("gemini", "gemini-3.1-flash-image-preview", "photo"),
-        M("gemini", "gemini-3-pro-image-preview", "photo"), M("gemini", "gemini-3.1-flash-lite-image", "photo"),
+        M("gemini", "gemini-3-pro-image-preview", "photo"), M("gemini", "gemini-3.1-flash-lite-image", "photo"),  // image/video/music: paid on Gemini, shown but never auto-picked
         M("openai", "gpt-image-1", "photo"),
         M("openai", "dall-e-3", "photo"),
         M("gemini", "gemini-omni-1.1-flash", "video"),

@@ -69,6 +69,7 @@ object VtScan {
     private fun lookup(f: File): R? {
         val h = sha256(f) ?: return null
         return try {
+            Usage.hitSimple("vt")
             val c = URL("https://www.virustotal.com/api/v3/files/$h").openConnection() as HttpURLConnection
             c.connectTimeout = 10000
             c.readTimeout = 20000

@@ -26,4 +26,27 @@ class ModelRouterTest {
         assertEquals("fallback", result)
         assertEquals(2, attempts)
     }
+    @Test fun everyRoutedChoiceIsFreeAndFastStartsWithGroq() {
+        for (q in listOf("weather in Delhi", "latest news", "debug this code", "linux security audit")) {
+            val r = ModelRouter.route(q)
+            assertTrue(r.choices.isNotEmpty())
+            assertTrue(r.choices.all { ModelRouter.isFree(it) })
+        }
+        assertEquals("groq", ModelRouter.route("hello").choices.first().provider)
+        assertEquals("gemini", ModelRouter.route("debug this code").choices.first().provider)
+    }
+    @Test fun geminiFreeTierRules() {
+        assertTrue(Models.guessFree("gemini", "gemini-2.5-flash", "chat"))
+        assertTrue(Models.guessFree("gemini", "gemini-3.1-flash-lite", "chat"))
+        assertFalse(Models.guessFree("gemini", "gemini-3.1-pro-preview", "chat"))
+        assertFalse(Models.guessFree("gemini", "gemini-2.5-flash-image", "chat"))
+        assertFalse(Models.guessFree("gemini", "gemini-3.1-flash-tts-preview", "chat"))
+        assertFalse(Models.guessFree("gemini", "veo-3.1-generate-preview", "video"))
+        assertFalse(Models.guessFree("gemini", "lyria-3-clip-preview", "music"))
+        assertFalse(Models.guessFree("openai", "gpt-4o-mini", "chat"))
+    }
+    @Test fun openRouterOnlyFreeSuffixIsFree() {
+        assertTrue(ModelRouter.isFree(ModelRouter.ModelChoice("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free", "OPENROUTER_KEY")))
+        assertFalse(ModelRouter.isFree(ModelRouter.ModelChoice("openrouter", "perplexity/sonar", "OPENROUTER_KEY")))
+    }
 }

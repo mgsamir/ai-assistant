@@ -2,8 +2,8 @@ package com.example.assistant
 
 /**
  * Free-only model routing.
- * - Normal chat / quick tasks: Groq first (free and fastest), then Gemini Flash-Lite.
- * - Complex reasoning, code and system analysis: Gemini Flash (free tier) first, then OpenRouter ":free" models, then Groq.
+ * - Normal chat / quick tasks: Groq gpt-oss-20b first (free and fastest), then Llama, then Gemini Flash-Lite.
+ * - Complex reasoning, code and system analysis: Gemini Flash (free tier) first, then OpenRouter ":free" Nemotron, then Groq gpt-oss-120b / Qwen.
  * Every candidate passes [isFree]; OpenAI, Gemini Pro and paid OpenRouter IDs can never be returned.
  * Provider calls stay in Providers.kt.
  */
@@ -30,10 +30,12 @@ object ModelRouter {
         val news = newsHints.containsMatchIn(input)
         val choices = if (tier == Tier.DEEP) listOf(
             ModelChoice("gemini", "gemini-2.5-flash", "GEMINI_API_KEY"),
-            ModelChoice("openrouter", "qwen/qwen3-coder:free", "OPENROUTER_KEY"),
+            ModelChoice("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free", "OPENROUTER_KEY"),
             ModelChoice("groq", "openai/gpt-oss-120b", "GROQ_KEY"),
+            ModelChoice("groq", "qwen/qwen3.8-27b", "GROQ_KEY"),
             ModelChoice("groq", "llama-3.3-70b-versatile", "GROQ_KEY")
         ) else listOf(
+            ModelChoice("groq", "openai/gpt-oss-20b", "GROQ_KEY"),
             ModelChoice("groq", "llama-3.3-70b-versatile", "GROQ_KEY"),
             ModelChoice("gemini", if (news) "gemini-2.5-flash" else "gemini-2.5-flash-lite", "GEMINI_API_KEY")
         )

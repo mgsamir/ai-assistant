@@ -35,11 +35,11 @@ object CloudLearner {
         val out = ArrayList<Target>()
         if (Keys.get(p).isNotBlank()) {
             // Open Gemma first: its free daily limit is far higher than Gemini Flash, so it carries most of the work.
-            for (id in listOf("gemma-3-27b-it", "gemini-3.5-flash-lite", "gemini-2.5-flash"))
+            for (id in listOf("gemma-3-27b-it", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"))
                 if (!Usage.paidOnly(Models.M("gemini", id, "chat"))) out.add(Target("gemini", id))
         }
         if (ApiKeys.get(p, "k_groq").isNotBlank()) {
-            for (id in listOf("llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3.8-27b")) out.add(Target("groq", id))
+            for (id in listOf("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile")) out.add(Target("groq", id))
         }
         if (ApiKeys.get(p, "k_openrouter").isNotBlank()) {
             // Only free OpenRouter models (":free"), so nothing is ever charged.
