@@ -1656,7 +1656,6 @@ class MainActivity : Activity() {
 
     private fun showProfile() {
         val f = java.io.File(filesDir, "profile.jpg")
-        accountRefresh?.invoke()
         val nm = getSharedPreferences("p", Context.MODE_PRIVATE).getString("user_name", "") ?: ""
         avatarTxtV?.text = if (nm.isNotBlank()) nm.trim().take(1).uppercase() else "S"
         val img = avatarImg ?: return
@@ -4296,7 +4295,7 @@ class MainActivity : Activity() {
                     setPadding(dp(24), dp(16), dp(24), dp(16))
                 }
                 android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Your name").setView(et)
-                    .setPositiveButton("Save") { _, _ -> p.edit().putString("user_name", et.text.toString().trim().take(30)).apply(); updateGreet(); draw() }
+                    .setPositiveButton("Save") { _, _ -> p.edit().putString("user_name", et.text.toString().trim().take(30)).apply(); updateGreet(); showProfile(); draw() }
                     .setNegativeButton("Cancel", null).show()
             }
             row("Saved memory", "", 61) { showMemory() }
@@ -4391,9 +4390,7 @@ class MainActivity : Activity() {
         dlg.show()
     }
 
-    // ---------- profile panel (Gemini jaisa): photo + naam, phir kaam ke rows ----------
-    private var accountRefresh: (() -> Unit)? = null
-
+    // ---------- account-style rows (used by the Usage and Phone access screens) ----------
     private class AccRow(val kind: Int, val title: String, val sub: String, val tap: () -> Unit)
 
     private fun selectable(): android.graphics.drawable.Drawable? {
@@ -4443,95 +4440,6 @@ class MainActivity : Activity() {
         dlg.setContentView(root)
         dlg.show()
         return dlg
-    }
-
-    // Profile sheet switches. Photo, name and the extra options now live in Settings > ACCOUNT, so these
-    // are off. The code is kept (not deleted); set a flag to true to bring that part of the sheet back.
-    private val PROFILE_EDIT_IN_SHEET = false     // tap photo / name inside the profile sheet
-    private val SHOW_ACCOUNT_OPTIONS = false      // Saved memory, Usage, Phone access, Delete all chats, About
-    private val HOME_AVATAR_OPENS_ACCOUNT = false // tap on the home screen avatar
-
-    private fun showAccount() {
-        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
-        val dlg = fullDlg()
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK); setPadding(dp(16), dp(64), dp(16), dp(16)) }
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        lateinit var draw: () -> Unit
-        draw = {
-            list.removeAllViews()
-            val name = p.getString("user_name", "") ?: ""
-            val card = LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = GradientDrawable().apply { cornerRadius = dp(26).toFloat(); setColor(Color.parseColor("#101010")) }
-            }
-            val photo = java.io.File(filesDir, "profile.jpg")
-            val face = FrameLayout(this).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#4F8BFF"), Color.parseColor("#7C5CFF"))).apply { shape = GradientDrawable.OVAL }
-                outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
-                }
-                clipToOutline = true
-            }
-            if (photo.exists()) face.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(android.graphics.BitmapFactory.decodeFile(photo.absolutePath)) }, FrameLayout.LayoutParams(-1, -1))
-            else face.addView(TextView(this).apply { text = if (name.isNotBlank()) name.trim().take(1).uppercase() else "S"; textSize = 28f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(Color.WHITE) }, FrameLayout.LayoutParams(-1, -1))
-            val holder = FrameLayout(this)
-            holder.addView(face, FrameLayout.LayoutParams(dp(56), dp(56)))
-            val badge = FrameLayout(this).apply { background = oval("#2A2A2E") }
-            badge.addView(IconView(this).apply { kind = 32; tint = Color.WHITE }, FrameLayout.LayoutParams(-1, -1))
-            holder.addView(badge, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.END or Gravity.BOTTOM))
-            if (PROFILE_EDIT_IN_SHEET) {
-                holder.setOnClickListener { pick(105) }
-                holder.setOnLongClickListener { if (photo.exists()) { photo.delete(); showProfile() }; true }
-            }
-            card.addView(holder, LinearLayout.LayoutParams(dp(58), dp(58)))
-            val nameV = TextView(this).apply {
-                text = if (name.isNotBlank()) name else "Your name"
-                textSize = 19f; typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (name.isNotBlank()) Color.WHITE else Color.parseColor("#8E8E96"))
-                if (PROFILE_EDIT_IN_SHEET) setOnClickListener {
-                    val et = EditText(this@MainActivity).apply {
-                        setText(name); setSelection(text.length); setTextColor(Color.WHITE); setSingleLine(true)
-                        setPadding(dp(24), dp(16), dp(24), dp(16))
-                    }
-                    android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Your name").setView(et)
-                        .setPositiveButton("Save") { _, _ -> p.edit().putString("user_name", et.text.toString().trim().take(30)).apply(); showProfile() }
-                        .setNegativeButton("Cancel", null).show()
-                }
-            }
-            card.addView(nameV, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
-            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-
-            list.addView(accGroup(listOf(
-                AccRow(60, "Settings", "") { showSettings() }
-            )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
-                AccRow(61, "Saved memory", "") { showMemory() },
-                AccRow(62, "Usage", "") { showUsage() },
-                AccRow(63, "Phone access", "") { showAccess() }
-            )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
-                AccRow(64, "Delete all chats", "") {
-                    android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all chats?")
-                        .setMessage("This cannot be undone.")
-                        .setPositiveButton("Delete") { _, _ -> Chats.clearAll(p); newChat(); dlg.dismiss() }
-                        .setNegativeButton("Cancel", null).show()
-                }
-            )), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            if (SHOW_ACCOUNT_OPTIONS) list.addView(accGroup(listOf(
-                AccRow(66, "About", "") {
-                    val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
-                    android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Assistant")
-                        .setMessage("Version $v").setPositiveButton("OK", null).show()
-                }
-            )), LinearLayout.LayoutParams(-1, -2))
-        }
-        accountRefresh = { if (dlg.isShowing) draw() }
-        dlg.setOnDismissListener { accountRefresh = null }
-        draw()
-        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        dlg.setContentView(root)
-        dlg.show()
     }
 
     private fun showMemory() {
@@ -5114,7 +5022,6 @@ class MainActivity : Activity() {
             clipToOutline = true
             addView(avatarTxt, FrameLayout.LayoutParams(-1, -1))
             addView(avatarImg, FrameLayout.LayoutParams(-1, -1))
-            if (HOME_AVATAR_OPENS_ACCOUNT) setOnClickListener { showAccount() }
         }
         avatarTxtV = avatarTxt
         header.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))

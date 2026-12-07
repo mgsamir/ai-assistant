@@ -11,5 +11,5 @@ Ye project ki permanent memory hai. Har kaam, naye feature, aur update se pehle 
 - Merge sirf mere approval ke baad.
 
 ## Status log
-- Profile and account (branch restore-profile-account): home screen avatar is photo-only (tap does nothing); the profile sheet no longer edits photo or name and hides Saved memory, Usage, Phone access, Delete all chats and About behind flags (PROFILE_EDIT_IN_SHEET, SHOW_ACCOUNT_OPTIONS, HOME_AVATAR_OPENS_ACCOUNT in MainActivity.kt, code kept); Settings has an ACCOUNT section with all of them. Drawer avatar opens Settings. These five commits were only on assistant-edits and never reached main, so they were re-applied on top of the current Settings design. Merged: not yet.
+- Profile and account (branch restore-profile-account): home screen avatar is photo-only (tap does nothing); the old profile sheet (showAccount) was removed because nothing opens it any more; Settings has an ACCOUNT section with photo, name, Saved memory, Usage, Phone access, Delete all chats and About. Drawer avatar opens Settings. These five commits were only on assistant-edits and never reached main, so they were re-applied on top of the current Settings design. Merged: not yet.
 - Usage report text is English. CI uses gradle/actions/setup-gradle@v5.
