@@ -105,6 +105,26 @@ class IconView(ctx: Context) : View(ctx) {
                 c.drawLine(9.5f, 14.5f, 12.5f, 14f, p); c.drawLine(12.5f, 14f, 20.5f, 6f, p)
                 c.drawLine(18f, 3.5f, 20.5f, 6f, p)
             }
+            // 116 Explore: compass
+            116 -> {
+                c.drawCircle(12f, 12f, 9f, p)
+                c.drawPath(Path().apply { moveTo(15.8f, 8.2f); lineTo(13.4f, 13.4f); lineTo(8.2f, 15.8f); lineTo(10.6f, 10.6f); close() }, p)
+            }
+            // 117 Health check: shield + tick
+            117 -> {
+                c.drawPath(Path().apply {
+                    moveTo(12f, 3f); lineTo(19.5f, 6f); lineTo(19.5f, 11.5f)
+                    cubicTo(19.5f, 16f, 16.2f, 19.3f, 12f, 21f)
+                    cubicTo(7.8f, 19.3f, 4.5f, 16f, 4.5f, 11.5f)
+                    lineTo(4.5f, 6f); close()
+                }, p)
+                c.drawLine(8.6f, 12f, 11f, 14.4f, p); c.drawLine(11f, 14.4f, 15.6f, 9.6f, p)
+            }
+            // 118 Customize: do slider (upar gola daayen, neeche gola baayen), line gola ke aas-paas khuli
+            118 -> {
+                c.drawCircle(16f, 8f, 2.8f, p); c.drawLine(3f, 8f, 13.2f, 8f, p); c.drawLine(18.8f, 8f, 21f, 8f, p)
+                c.drawCircle(8f, 16f, 2.8f, p); c.drawLine(3f, 16f, 5.2f, 16f, p); c.drawLine(10.8f, 16f, 21f, 16f, p)
+            }
             // 115 Search: seedha magnifier
             115 -> { c.drawCircle(11f, 11f, 7f, p); c.drawLine(16.2f, 16.2f, 21f, 21f, p) }
             // 111 Projects: folder (gol kone + upar ki patti)
@@ -1533,7 +1553,7 @@ class MainActivity : Activity() {
                 val cv = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "photo_" + System.currentTimeMillis() + ".jpg")
                     put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/AI Assistant")
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Assistant")
                 }
                 camUri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)
                 i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, camUri)
@@ -1853,7 +1873,7 @@ class MainActivity : Activity() {
             val cv = android.content.ContentValues().apply {
                 put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, kind + "_" + System.currentTimeMillis() + "." + ext)
                 put(android.provider.MediaStore.MediaColumns.MIME_TYPE, out.mime)
-                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, dir + "/AI Assistant")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, dir + "/Assistant")
             }
             val u = contentResolver.insert(col, cv)
             if (u != null) contentResolver.openOutputStream(u)?.use { it.write(out.bytes) }
@@ -2545,7 +2565,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(12), dp(10), dp(12)) }
         // kind < 0: bina icon wali row (chats), text icon ki jagah se hi shuru hota hai
         if (kind >= 0) row.addView(IconView(this).apply { this.kind = kind; this.frac = 0.95f; this.tint = Color.parseColor(tint) }, LinearLayout.LayoutParams(dp(28), dp(28)))
-        row.addView(TextView(this).apply { text = label; textSize = SIDE_TEXT; setTextColor(Color.parseColor("#E8EAED")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+        row.addView(TextView(this).apply { text = label; textSize = SIDE_TEXT; typeface = Typeface.DEFAULT; setTextColor(Color.parseColor("#E8EAED")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
             LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = if (kind >= 0) dp(16) else 0 })
         row.setOnClickListener { onClick() }
         return row
@@ -2555,7 +2575,7 @@ class MainActivity : Activity() {
     private val SIDE_TEXT = 16f
 
     private fun sideHeader(t: String): TextView = TextView(this).apply {
-        text = t; textSize = SIDE_TEXT; setTextColor(Color.parseColor("#E8EAED")); setPadding(dp(10), dp(24), 0, dp(6))
+        text = t; textSize = SIDE_TEXT; typeface = Typeface.DEFAULT; setTextColor(Color.parseColor("#E8EAED")); setPadding(dp(10), dp(24), 0, dp(6))
     }
 
     // ---- Customize: grouped rounded cards (screenshot jaisa), sab purane menu options yahin hain ----
@@ -2666,7 +2686,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#202124"))
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(TextView(this).apply { text = "Ai Assistant"; textSize = 26f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
+        top.addView(TextView(this).apply { text = "Assistant"; textSize = 26f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; setPadding(dp(10), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
         val searchBtn = FrameLayout(this).apply {
             background = oval("#303134")
@@ -2677,11 +2697,11 @@ class MainActivity : Activity() {
         col.addView(top, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         col.addView(sideRow(113, "#E8EAED", "Images") { dlg.dismiss(); showImages() })
         col.addView(sideRow(110, "#E8EAED", "Library") { dlg.dismiss(); showLearningScreen() })
-        col.addView(sideRow(11, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
+        col.addView(sideRow(118, "#E8EAED", "Customize") { dlg.dismiss(); showCustomize() })
         col.addView(sideRow(111, "#E8EAED", "Projects") { dlg.dismiss(); showProjects() })
         col.addView(sideRow(92, "#E8EAED", "Code") { dlg.dismiss(); showCodeScreen() })
-        col.addView(sideRow(30, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
-        col.addView(sideRow(30, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
+        col.addView(sideRow(116, "#E8EAED", "Explore") { dlg.dismiss(); showComingSoon("Explore", "Find new tools, ideas and sources for the assistant. This feature is coming soon.") })
+        col.addView(sideRow(117, "#E8EAED", "Health check") { dlg.dismiss(); showHealthCheckScreen() })
 
         // beech ka hissa scroll hota hai: Pinned, phir Chats
         val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -2722,7 +2742,8 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
             setOnClickListener { dlg.dismiss(); newChat() }
         }
-        bottom.addView(newBtn, LinearLayout.LayoutParams(0, -2, 1f))
+        bottom.addView(newBtn, LinearLayout.LayoutParams(-2, -2))
+        bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         // avatar: bahar halka ring, andar purple gola jis par "MS"
         val avatar = FrameLayout(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#2B2B2F")); setStroke(dp(1), Color.parseColor("#4A4A50")) }
@@ -3919,7 +3940,7 @@ class MainActivity : Activity() {
                 val cv = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, f.name)
                     put(android.provider.MediaStore.Images.Media.MIME_TYPE, if (f.name.endsWith("png")) "image/png" else "image/jpeg")
-                    if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/AI Assistant")
+                    if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Assistant")
                 }
                 val u = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)
                 if (u != null) { contentResolver.openOutputStream(u)?.use { it.write(f.readBytes()) }; sp.edit().putString("gal_" + f.name, u.toString()).apply() }
@@ -4200,19 +4221,35 @@ class MainActivity : Activity() {
         root.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var draw: () -> Unit
-        fun header(t: String) = list.addView(TextView(this).apply { text = t; textSize = 13f; setTextColor(Color.parseColor("#8E8E96")); setPadding(dp(4), dp(22), 0, dp(6)) })
-        fun row(title: String, value: String, onTap: () -> Unit) {
-            val r = LinearLayout(this)
-            r.orientation = LinearLayout.VERTICAL
-            r.setPadding(dp(4), dp(12), dp(4), dp(12))
-            r.addView(TextView(this).apply { text = title; textSize = 17f; setTextColor(Color.WHITE) })
-            r.addView(TextView(this).apply { text = value; textSize = 14f; setTextColor(Color.parseColor("#8E8E96")) })
-            r.setOnClickListener { onTap() }
-            list.addView(r)
+        fun header(t: String) = list.addView(TextView(this).apply { text = t; textSize = 13f; setTextColor(Color.parseColor("#8E8E96")); setPadding(dp(16), dp(22), 0, dp(6)) })
+        // row: ek group ka card (rounded, dark), rows ke beech patli line, icon + naam + value + ›  (ChatGPT jaisa)
+        fun row(title: String, value: String, ic: Int = -1, onTap: () -> Unit) {
+            var card = list.getChildAt(list.childCount - 1) as? LinearLayout
+            if (card == null || card.tag != "card") {
+                card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; tag = "card"
+                    background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+                }
+                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            }
+            if (card.childCount > 0) card.addView(View(this).apply { setBackgroundColor(Color.parseColor("#3C3C42")) },
+                LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(if (ic >= 0) 56 else 16) })
+            val r = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(14), dp(14))
+                setOnClickListener { onTap() }
+            }
+            if (ic >= 0) r.addView(IconView(this).apply { kind = ic; frac = 0.9f; tint = Color.WHITE }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            r.addView(TextView(this).apply { text = title; textSize = 16f; setTextColor(Color.WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = if (ic >= 0) dp(16) else 0 })
+            r.addView(TextView(this).apply { text = value; textSize = 14f; setTextColor(Color.parseColor("#8E8E96")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setMaxWidth(dp(150)) },
+                LinearLayout.LayoutParams(-2, -2))
+            r.addView(TextView(this).apply { text = "\u203A"; textSize = 22f; setTextColor(Color.parseColor("#8E8E96")); setPadding(dp(6), 0, 0, 0) })
+            card.addView(r)
         }
         fun keyRow(def: ApiKeys.Def) {
             val set = ApiKeys.has(p, def.pref)
-            row("${def.label} key", if (set) "Set (encrypted)" else "Not set") {
+            row("${def.label} key", if (set) "Set (encrypted)" else "Not set", 34) {
                 val et = EditText(this)
                 et.hint = "Paste API key"
                 et.setSingleLine()
@@ -4229,10 +4266,10 @@ class MainActivity : Activity() {
                 b.show()
             }
         }
-        fun textRow(title: String, pref: String, hint: String, secret: Boolean) {
+        fun textRow(title: String, pref: String, hint: String, secret: Boolean, ic: Int = -1) {
             val own = p.getString(pref, "") ?: ""
             val state = if (own.isBlank()) "Not set" else if (secret) "Set" else own
-            row(title, state) {
+            row(title, state, ic) {
                 val et = EditText(this)
                 et.hint = hint
                 et.setSingleLine()
@@ -4252,15 +4289,15 @@ class MainActivity : Activity() {
             list.removeAllViews()
             header("LANGUAGE")
             val langs = listOf("" to "Auto", "English" to "English", "Hindi" to "Hindi")
-            row("Reply language", langs.first { it.first == (p.getString("lang", "") ?: "") }.second) {
+            row("Reply language", langs.first { it.first == (p.getString("lang", "") ?: "") }.second, 112) {
                 android.app.AlertDialog.Builder(this).setTitle("Reply language")
                     .setItems(langs.map { it.second }.toTypedArray()) { _, i -> p.edit().putString("lang", langs[i].first).apply(); draw() }
                     .show()
             }
             header("VOICE")
-            row("Voice", Voice.cur(p).name) { showVoices() }
+            row("Voice", Voice.cur(p).name, 3) { showVoices() }
             val rate = p.getFloat("tts_rate", 1f)
-            row("Speech speed", String.format(java.util.Locale.US, "%.1fx", rate)) {
+            row("Speech speed", String.format(java.util.Locale.US, "%.1fx", rate), 90) {
                 val sb = android.widget.SeekBar(this)
                 sb.max = 15
                 sb.progress = Math.round((rate - 0.5f) * 10f).coerceIn(0, 15)
@@ -4288,14 +4325,14 @@ class MainActivity : Activity() {
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             header("LAB")
-            textRow("Lab backend URL", "lab_url", "e.g. http://192.168.1.5:8765", false)
-            textRow("Lab secret", "lab_secret", "LAB_SECRET from core/server.py", true)
+            textRow("Lab backend URL", "lab_url", "e.g. http://192.168.1.5:8765", false, 29)
+            textRow("Lab secret", "lab_secret", "LAB_SECRET from core/server.py", true, 117)
             list.addView(TextView(this).apply {
                 text = "Run core/server.py on your own PC (set LAB_SECRET, then run python3 -m core.server). Enter its URL (http://<PC LAN IP>:8765) and the secret here. The phone must be on the same Wi-Fi. Lab commands only run on your own machine and network."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
             })
             header("CYBERSECURITY ASSISTANT")
-            textRow("Approved home network IPs", "security_approved_ips", "e.g. 192.168.1.10, 192.168.1.20 (comma-separated, exact IPs)", false)
+            textRow("Approved home network IPs", "security_approved_ips", "e.g. 192.168.1.10, 192.168.1.20 (comma-separated, exact IPs)", false, 29)
             list.addView(TextView(this).apply {
                 text = "Network tools (ping, traceroute, nmap) only run on 127.0.0.1 and the exact IPs listed here. All other IPs and domains are blocked. Hostnames are not allowed."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
@@ -4303,7 +4340,7 @@ class MainActivity : Activity() {
             run {
                 val mm = MemoryManager(p); val um = UpgradeManager(mm); val gw = GitHubUpgrader(this, p, um)
                 val state = if (gw.hasToken()) "Set (encrypted)" else "Not set"
-                row("GitHub token", state) {
+                row("GitHub token", state, 92) {
                     val et = EditText(this)
                     et.hint = "github_pat_... (this repo only: Contents, Pull requests, Actions)"
                     et.setSingleLine()
@@ -4448,7 +4485,7 @@ class MainActivity : Activity() {
             list.addView(accGroup(listOf(
                 AccRow(66, "About", "") {
                     val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
-                    android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Ai Assistant")
+                    android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Assistant")
                         .setMessage("Version $v").setPositiveButton("OK", null).show()
                 }
             )), LinearLayout.LayoutParams(-1, -2))
@@ -4565,7 +4602,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 29) {
             try {
                 val v = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "Ai Assistant chats.txt")
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "Assistant chats.txt")
                     put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
                     put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
                 }
