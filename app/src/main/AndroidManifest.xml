@@ -54,7 +54,7 @@
 
         <!--
           Required by the Shizuku library so its binder can be delivered into this app's
-          process. This provider does not grant any extra capability by itself -- it only
+          process. This provider does not grant any extra capability by itself: it only
           carries the same fixed read-only checks that ShizukuReader.kt already restricts
           to (see its file header). Without this provider, ShizukuReader.status() always
           reports Shizuku as unavailable even when the Shizuku app is running.
