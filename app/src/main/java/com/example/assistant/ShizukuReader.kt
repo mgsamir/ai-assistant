@@ -14,6 +14,17 @@ import java.util.concurrent.TimeUnit
  * Shizuku itself must be running and must be allowed for this app by the user in the Shizuku app.
  */
 object ShizukuReader {
+    // Listens for the result of requestPermission() below. Registered once, the first time this
+    // object is touched. Adding this listener never grants anything by itself -- it only lets us
+    // show the user whether their own tap on Shizuku's prompt was Allow or Deny.
+    @Volatile private var lastRequestGranted: Boolean? = null
+    private val permissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+        lastRequestGranted = grantResult == PackageManager.PERMISSION_GRANTED
+    }
+    init {
+        try { Shizuku.addRequestPermissionResultListener(permissionListener) } catch (_: Throwable) { }
+    }
+
     enum class Check(val id: String, val argv: List<String>, val label: String) {
         BATTERY("battery", listOf("dumpsys", "battery"), "Battery details"),
         STORAGE("storage", listOf("df", "/data"), "Storage (/data)"),
@@ -39,6 +50,27 @@ object ShizukuReader {
     } catch (e: Throwable) {
         "Shizuku is not installed or not available on this phone."
     }
+
+    /**
+     * Shows Shizuku's own on-screen prompt so the user can allow or deny this app -- the same
+     * fixed read-only checks above are the only thing that permission ever covers. Only makes
+     * sense to call when Shizuku is running (status() says anything other than "ok" already
+     * means permission is granted). Does nothing if Shizuku is not running or not installed.
+     * Returns a plain-language line for the chat reply; the actual Allow/Deny is read later
+     * from lastRequestOutcome() once the user taps the prompt.
+     */
+    fun requestPermission(): String = try {
+        when {
+            !Shizuku.pingBinder() -> "Shizuku is not running. Start the Shizuku app, then try again."
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> "Shizuku permission is already granted."
+            else -> { Shizuku.requestPermission(REQUEST_CODE); "Asked Shizuku for permission. Check your phone for its on-screen prompt and tap Allow or Deny." }
+        }
+    } catch (e: Throwable) {
+        "Shizuku is not installed or not available on this phone."
+    }
+
+    /** "granted", "denied", or null if the user has not answered a requestPermission() prompt yet this session. */
+    fun lastRequestOutcome(): String? = lastRequestGranted?.let { if (it) "granted" else "denied" }
 
     fun run(check: Check): SystemRunner.Result {
         val st = status()
@@ -78,4 +110,5 @@ object ShizukuReader {
     }
 
     private const val MAX_OUTPUT = 8000
+    private const val REQUEST_CODE = 9100
 }

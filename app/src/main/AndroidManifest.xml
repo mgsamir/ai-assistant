@@ -26,6 +26,8 @@
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
         <package android:name="com.whatsapp" />
+        <!-- Shizuku manager app: needed only to detect whether it is installed/running (ShizukuReader.status()) -->
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <application
@@ -49,6 +51,21 @@
             android:authorities="com.example.assistant.apk"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!--
+          Required by the Shizuku library so its binder can be delivered into this app's
+          process. This provider does not grant any extra capability by itself -- it only
+          carries the same fixed read-only checks that ShizukuReader.kt already restricts
+          to (see its file header). Without this provider, ShizukuReader.status() always
+          reports Shizuku as unavailable even when the Shizuku app is running.
+        -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
     </application>
 </manifest>

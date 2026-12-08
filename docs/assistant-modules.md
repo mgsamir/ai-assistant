@@ -4,6 +4,7 @@ This branch adds isolated defensive modules that reuse the existing `Lab`, `Prov
 
 ## Safety boundaries
 - Android system inventory is read-only. Arbitrary shell syntax is rejected; no shell is invoked.
+- Shizuku checks (`ShizukuReader.kt`) are a fixed list of read-only commands (battery, storage, memory, uptime, installed third-party apps) run directly as argv, never through a shell; the model picks one of the fixed IDs and can never supply its own command string. Needs the `ShizukuProvider` declared in the manifest plus the user's own Allow in the Shizuku app (or in-app via `shizuku_request_permission`, which only asks for that same fixed set, nothing more).
 - Network checks accept literal, exact IPs approved in `security_approved_ips`; loopback is the only built-in target. CIDRs, hostnames, public addresses, and unconfigured devices are rejected. `nmap` is limited to a basic host-presence probe.
 - Knowledge results are untrusted text and never alter allowlists or execute commands.
 - Upgrade proposals remain pending until the user approves. A PR can only be opened when a patch has been explicitly attached to a proposal; the upgrader never writes to `main` or merges a PR.

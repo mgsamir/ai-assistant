@@ -31,4 +31,19 @@ class ShizukuReaderTest {
     fun idsAreUnique() {
         assertEquals(ShizukuReader.Check.values().size, ShizukuReader.ids().toSet().size)
     }
+
+    @Test
+    fun requestPermissionNeverCrashesOutsideAndroid() {
+        // No Android framework or Shizuku binder is present in a JVM unit test, so this must stay
+        // defensive the same way status() already is, and never throw.
+        val msg = ShizukuReader.requestPermission()
+        assertTrue("expected a plain-language message, got: $msg", msg.isNotBlank())
+    }
+
+    @Test
+    fun lastRequestOutcomeIsNullUntilAnswered() {
+        // Nothing has called the real Shizuku permission flow in this test process, so there is no
+        // outcome to report yet.
+        assertNull(ShizukuReader.lastRequestOutcome())
+    }
 }
