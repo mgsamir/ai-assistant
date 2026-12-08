@@ -492,6 +492,11 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
         override fun system(): String = systemText() + "\n\nVOICE CONVERSATION MODE: You are talking live by voice. Speak naturally in the same language the user speaks. Keep small talk short, but for information questions give the full answer with key details. Never read out markdown or symbols."
         override fun tools(): JSONArray = this@Assistant.tools()
         override fun tool(name: String, args: JSONObject): String {
+            when (val v = ToolShield.gate(name, memMgr)) {
+                is ToolShield.Verdict.RateLimited -> return v.message
+                is ToolShield.Verdict.UnknownTool -> return v.message
+                is ToolShield.Verdict.Allow -> {}
+            }
             if (name == "get_weather") return Weather.today(args.optString("city", "")).text
             if (name == "web_search") {
                 return webAnswer(Keys.get(prefs), args.optString("query", "")).text
@@ -1562,6 +1567,17 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 // मौसम जैसे इंटरनेट वाले काम यहीं पीछे (background) में होते हैं
                 val pre = HashMap<Int, Reply>()
                 calls.forEachIndexed { idx, c ->
+                    val shieldName = c.getString("name")
+                    val shieldVerdict = ToolShield.gate(shieldName, memMgr)
+                    if (shieldVerdict !is ToolShield.Verdict.Allow) {
+                        val msg = when (shieldVerdict) {
+                            is ToolShield.Verdict.RateLimited -> shieldVerdict.message
+                            is ToolShield.Verdict.UnknownTool -> shieldVerdict.message
+                            else -> "That action isn't supported."
+                        }
+                        pre[idx] = Reply(msg, msg)
+                        return@forEachIndexed
+                    }
                     if (c.getString("name") == "get_weather") {
                         val cityW = c.optJSONObject("args")?.optString("city", "") ?: ""
                         val stW = Act.begin(1, "Getting weather" + (if (cityW.isNotBlank()) " for $cityW" else ""), "get_weather(city=\"$cityW\")")
