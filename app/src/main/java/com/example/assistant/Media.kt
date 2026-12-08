@@ -145,6 +145,7 @@ object Media {
                 val (w, h) = if (tall) 864 to 1536 else if (wide) 1536 to 864 else 1024 to 1024
                 for (model in listOf("zimage", "flux")) {
                     try {
+                        Usage.hitSimple("polli")
                         val pr = URLEncoder.encode(clean + ", ultra detailed, sharp focus, natural colors, professional photography", "UTF-8")
                         val u = "https://gen.pollinations.ai/image/$pr?model=$model&width=$w&height=$h&seed=-1&enhance=true"
                         val c = URL(u).openConnection() as HttpURLConnection
