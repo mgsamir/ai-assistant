@@ -1616,10 +1616,7 @@ class MainActivity : Activity() {
                         contentResolver.query(u, null, null, null, null)?.use { c ->
                             if (c.moveToFirst()) { val ix = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (ix >= 0) nm = c.getString(ix) ?: nm }
                         }
-                        val f = java.io.File(cacheDir, "picked.apk")
-                        contentResolver.openInputStream(u)?.use { ins -> f.outputStream().use { ins.copyTo(it) } }
-                        val stem = nm.substringBeforeLast(".").ifBlank { "app" }
-                        runOnUiThread { showAppReport(stem, stem, true, f.absolutePath) }
+                        openApkForCheck(u, nm)
                     }
                     102 -> {
                         val u = camUri
@@ -1627,10 +1624,19 @@ class MainActivity : Activity() {
                         else (d?.extras?.get("data") as? android.graphics.Bitmap)?.let { setAtt(it, "photo") }
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Throwable, not Exception: a huge file raises OutOfMemoryError, which used to kill the whole app
                 runOnUiThread { Toast.makeText(this, "Couldn't open this file", Toast.LENGTH_SHORT).show() }
             }
         }
+    }
+
+    // An APK is never sent to the chat as text: copy it to cache (streamed, small buffer) and open the APK checker instead.
+    private fun openApkForCheck(u: Uri, nm: String) {
+        val f = java.io.File(cacheDir, "picked.apk")
+        contentResolver.openInputStream(u)?.use { ins -> f.outputStream().use { ins.copyTo(it) } } ?: return
+        val stem = nm.substringBeforeLast(".").ifBlank { "app" }
+        runOnUiThread { showAppReport(stem, stem, true, f.absolutePath) }
     }
 
     // gallery se chuni photo: chhoti karke vargakar kaato aur ek file mein rakho
@@ -1702,6 +1708,7 @@ class MainActivity : Activity() {
             }
         } catch (e: Exception) { }
         val mime = forceMime ?: contentResolver.getType(u) ?: "application/octet-stream"
+        if (mime == "application/vnd.android.package-archive" || name.endsWith(".apk", ignoreCase = true)) { openApkForCheck(u, name); return }
         if (mime.startsWith("image/")) {
             val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
@@ -1711,7 +1718,21 @@ class MainActivity : Activity() {
             val bm = contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o2) }
             if (bm != null) { setAtt(bm, name); return }
         }
-        val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: return
+        // Read at most 20 MB: readBytes() on a bigger file ran out of memory and crashed the app
+        val limit = 20 * 1024 * 1024
+        val bytes = contentResolver.openInputStream(u)?.use { ins ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(65536)
+            var total = 0
+            while (true) {
+                val n = ins.read(buf); if (n < 0) break
+                total += n
+                if (total > limit) return@use null
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+        if (bytes == null) { runOnUiThread { Toast.makeText(this, "File is too big (max 20 MB)", Toast.LENGTH_LONG).show() }; return }
         val ok = mime == "application/pdf" || mime.startsWith("audio/") || mime.startsWith("video/") || mime.startsWith("text/")
         pendAtt = Pair(if (ok) mime else "text/plain", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
         pendName = name
