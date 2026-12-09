@@ -1,5 +1,6 @@
 package com.example.assistant
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -44,7 +45,7 @@ object Research {
         return s ?: t.trim()
     }
 
-    fun run(key: String, q: String, personal: String): String {
+    fun run(key: String, q: String, personal: String, ctx: Context? = null): String {
         val plan = gen(key,
             "Split the user's topic into 4 different short web search questions that together cover it well (basics, latest news or numbers, causes or reasons, what it means for an ordinary person in India). The user lives in Hut Bay, Little Andaman, India; use this only if the topic is local. Write exactly 4 lines, one question per line, no numbering, no extra text.",
             q)
@@ -52,7 +53,7 @@ object Research {
         val found = arrayOfNulls<String>(qs.size)
         val ts = qs.mapIndexed { i, s ->
             Thread {
-                found[i] = sLine(WebSearch.ask(key, s, emptyList(), Providers.brave(s)))
+                found[i] = sLine(WebSearch.ask(key, s, emptyList(), Providers.brave(s, ctx)))
             }.also { it.start() }
         }
         ts.forEach { it.join(70000) }

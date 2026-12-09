@@ -1,5 +1,6 @@
 package com.example.assistant
 
+import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -58,13 +59,20 @@ object News {
     }
 
     // query khaali ho to top headlines, nahi to us topic ki news. lang = "hi" ya "en"
-    fun headlines(query: String, lang: String): String {
+    // ctx != null par article text PromptGuard se guzarta hai (Prompt Injection Shield), kyunki ye
+    // seedha chat/voice tool-response ke roop mein model/user tak jaata hai, bina kisi review ke.
+    fun headlines(query: String, lang: String, ctx: Context? = null): String {
         if (Extra.gnews.isEmpty() && Extra.newsdata.isEmpty())
             return "No news API key. Add a GNews or NewsData.io key in Settings > API keys."
+        fun guarded(text: String): String {
+            val g = PromptGuard.scan(text)
+            if (ctx != null) PromptGuard.logDetection(ctx, "news:$query", g)
+            return if (g.blocked) "Couldn't load the news safely. Try again in a moment." else g.cleaned
+        }
         val r1 = try { gnews(query, lang) } catch (e: Exception) { null }
-        if (!r1.isNullOrBlank()) return r1
+        if (!r1.isNullOrBlank()) return guarded(r1)
         val r2 = try { newsdata(query, lang) } catch (e: Exception) { null }
-        if (!r2.isNullOrBlank()) return r2
+        if (!r2.isNullOrBlank()) return guarded(r2)
         if (r1 == "" || r2 == "") return "No news found for \"$query\"."
         val quotaOut = (Extra.gnews.isEmpty() || !Usage.hasQuota("news_gnews")) && (Extra.newsdata.isEmpty() || !Usage.hasQuota("news_newsdata"))
         return if (quotaOut) "Today's free news limit is used up. It resets tomorrow." else "Couldn't load the news. Try again in a moment."
