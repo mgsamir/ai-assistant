@@ -9,7 +9,9 @@ import java.net.URL
 // Settings mein "Lab backend URL" aur "Lab secret" daalne hote hain.
 object Lab {
     fun url(p: SharedPreferences): String = p.getString("lab_url", "") ?: ""
-    fun secret(p: SharedPreferences): String = p.getString("lab_secret", "") ?: ""
+    // Keystore-encrypted like every other credential (Secrets & API Key Shield); ApiKeys.get()
+    // also migrates any value an older version saved in plain text, the first time it's read.
+    fun secret(p: SharedPreferences): String = ApiKeys.get(p, "lab_secret")
 
     private fun call(p: SharedPreferences, body: JSONObject): String {
         val base = url(p)
