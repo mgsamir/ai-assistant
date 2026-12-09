@@ -4246,25 +4246,31 @@ class MainActivity : Activity() {
             r.addView(TextView(this).apply { text = "\u203A"; textSize = 22f; setTextColor(Color.parseColor("#8E8E96")); setPadding(dp(6), 0, 0, 0) })
             card.addView(r)
         }
-        fun keyRow(def: ApiKeys.Def) {
-            val set = ApiKeys.has(p, def.pref)
-            row("${def.label} key", if (set) "Set (encrypted)" else "Not set", 34) {
+        // Any Keystore-encrypted secret (API key or otherwise) uses this one row -- reused below for
+        // both ApiKeys.all (the "API KEYS" section) and the Lab secret (Secrets & API Key Shield:
+        // every credential in this screen goes through ApiKeys, never plain SharedPreferences).
+        fun keyRow(title: String, pref: String, help: String, ic: Int = 34) {
+            val set = ApiKeys.has(p, pref)
+            row(title, if (set) "Set (encrypted)" else "Not set", ic) {
                 val et = EditText(this)
-                et.hint = "Paste API key"
+                et.hint = help
                 et.setSingleLine()
                 et.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                val b = android.app.AlertDialog.Builder(this).setTitle("${def.label} key").setMessage(def.help).setView(et)
+                val b = android.app.AlertDialog.Builder(this).setTitle(title).setMessage(help).setView(et)
                     .setPositiveButton("Save") { _, _ ->
                         val v = et.text.toString().trim()
-                        if (v.isNotEmpty() && !ApiKeys.set(p, def.pref, v))
-                            android.widget.Toast.makeText(this, "Couldn't save the key securely. Try again.", android.widget.Toast.LENGTH_LONG).show()
+                        if (v.isNotEmpty() && !ApiKeys.set(p, pref, v))
+                            android.widget.Toast.makeText(this, "Couldn't save it securely. Try again.", android.widget.Toast.LENGTH_LONG).show()
                         draw()
                     }
                     .setNegativeButton("Cancel", null)
-                if (set) b.setNeutralButton("Remove") { _, _ -> ApiKeys.remove(p, def.pref); draw() }
+                if (set) b.setNeutralButton("Remove") { _, _ -> ApiKeys.remove(p, pref); draw() }
                 b.show()
             }
         }
+        // Plain SharedPreferences, NOT Keystore-encrypted -- only for non-credential settings (a URL,
+        // an IP allowlist). `secret` just masks the displayed value; it is not encryption. Any real
+        // credential (API key, token, shared secret) must use keyRow() instead, never this.
         fun textRow(title: String, pref: String, hint: String, secret: Boolean, ic: Int = -1) {
             val own = p.getString(pref, "") ?: ""
             val state = if (own.isBlank()) "Not set" else if (secret) "Set" else own
@@ -4339,7 +4345,7 @@ class MainActivity : Activity() {
                     .show()
             }
             header("API KEYS")
-            ApiKeys.all.forEach { keyRow(it) }
+            ApiKeys.all.forEach { keyRow("${it.label} key", it.pref, it.help) }
             list.addView(TextView(this).apply {
                 text = "Keys are stored only on this phone, encrypted. They are never included in the app build. Add a GNews or NewsData.io key to get the latest headlines."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
@@ -4351,7 +4357,7 @@ class MainActivity : Activity() {
             })
             header("LAB")
             textRow("Lab backend URL", "lab_url", "e.g. http://192.168.1.5:8765", false, 29)
-            textRow("Lab secret", "lab_secret", "LAB_SECRET from core/server.py", true, 117)
+            keyRow("Lab secret", "lab_secret", "LAB_SECRET from core/server.py", 117)
             list.addView(TextView(this).apply {
                 text = "Run core/server.py on your own PC (set LAB_SECRET, then run python3 -m core.server). Enter its URL (http://<PC LAN IP>:8765) and the secret here. The phone must be on the same Wi-Fi. Lab commands only run on your own machine and network."
                 textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))

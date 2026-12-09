@@ -18,8 +18,8 @@ object Health {
         row("Pollinations key (optional)", Extra.polli.isNotBlank())
         val gh = GitHub.checkConnection(p)
         row("GitHub (coding assistant)", gh.ok, gh.text)
-        val labUrl = p.getString("lab_url", "") ?: ""
-        val labSecret = p.getString("lab_secret", "") ?: ""
+        val labUrl = Lab.url(p)
+        val labSecret = Lab.secret(p)
         if (labUrl.isBlank() || labSecret.isBlank()) row("Lab backend", false, "URL/secret not set. Optional; only needed for a PC/lab machine")
         else row("Lab backend", true, "URL and secret are set. Say 'scan localhost' to test it")
         // Optional: not counted in "missing" below, since most users won't have Shizuku installed.
