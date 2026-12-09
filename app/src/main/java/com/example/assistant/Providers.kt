@@ -1,5 +1,6 @@
 package com.example.assistant
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -52,7 +53,9 @@ object Providers {
     }
 
     // Brave Search: top natije + (taaza sawaal par) khabar + upar ke 3 pages ka asli text
-    fun brave(q: String): String? {
+    // ctx != null par har snippet aur page PromptGuard se guzarta hai (Prompt Injection Shield):
+    // koi bhi untrusted web text seedha model ke prompt mein injected-instruction ke saath nahi jaata.
+    fun brave(q: String, ctx: Context? = null): String? {
         val key = Extra.brave
         if (key.isEmpty() || q.isBlank()) return null
         Usage.hitSimple("brave")
@@ -63,19 +66,30 @@ object Providers {
         val sb = StringBuilder()
         val res = ArrayList<Triple<String, String, String>>()
         fun clean(t: String) = t.replace(Regex("<[^>]*>"), "")
+        // Blocked ho to us ek item ko chhod do (baaki natije theek rahein); cleaned text use karo.
+        fun guarded(url: String, text: String): String? {
+            val g = PromptGuard.scan(text)
+            if (ctx != null) PromptGuard.logDetection(ctx, url, g)
+            return if (g.blocked) null else g.cleaned
+        }
         if (arr != null) for (i in 0 until minOf(arr.length(), 6)) {
             val o = arr.getJSONObject(i)
-            res.add(Triple(o.optString("title"), o.optString("url"), clean(o.optString("description"))))
-            sb.append("- ").append(o.optString("title")).append(": ").append(clean(o.optString("description"))).append("\n")
+            val url = o.optString("url")
+            val desc = guarded(url, clean(o.optString("description"))) ?: continue
+            res.add(Triple(o.optString("title"), url, desc))
+            sb.append("- ").append(o.optString("title")).append(": ").append(desc).append("\n")
         }
         if (news != null && news.length() > 0) {
-            sb.append("\nLatest news:\n")
+            val newsLines = StringBuilder()
             for (i in 0 until minOf(news.length(), 5)) {
                 val o = news.getJSONObject(i)
+                val url = o.optString("url")
                 val age = o.optString("age")
-                res.add(Triple(o.optString("title"), o.optString("url"), clean(o.optString("description"))))
-                sb.append("- ").append(o.optString("title")).append(if (age.isNotBlank()) " ($age)" else "").append(": ").append(clean(o.optString("description"))).append("\n")
+                val desc = guarded(url, clean(o.optString("description"))) ?: continue
+                res.add(Triple(o.optString("title"), url, desc))
+                newsLines.append("- ").append(o.optString("title")).append(if (age.isNotBlank()) " ($age)" else "").append(": ").append(desc).append("\n")
             }
+            if (newsLines.isNotEmpty()) sb.append("\nLatest news:\n").append(newsLines)
         }
         // upar ke 3 pages ek saath padho (zyada se zyada kuch second)
         val urls = res.map { it.second }.filter { it.startsWith("http") && !it.contains("youtube.com") && !it.contains("youtu.be") && !it.endsWith(".pdf") }.distinct().take(3)
@@ -83,10 +97,11 @@ object Providers {
         val ts = urls.mapIndexed { i, u -> Thread { pages[i] = pageText(u) }.also { it.start() } }
         val end = System.currentTimeMillis() + 6000
         for (t in ts) { val left = end - System.currentTimeMillis(); if (left > 0) try { t.join(left) } catch (e: Exception) { } }
-        val got = urls.indices.filter { !pages[it].isNullOrBlank() }
+        val cleanedPages = urls.indices.map { i -> pages[i]?.takeIf { it.isNotBlank() }?.let { guarded(urls[i], it) } }
+        val got = cleanedPages.indices.filter { cleanedPages[it] != null }
         if (got.isNotEmpty()) {
             sb.append("\nPage contents:\n")
-            for (i in got) sb.append("[").append(urls[i]).append("]\n").append(pages[i]).append("\n\n")
+            for (i in got) sb.append("[").append(urls[i]).append("]\n").append(cleanedPages[i]).append("\n\n")
         }
         lastResults = res
         return sb.toString().ifBlank { null }

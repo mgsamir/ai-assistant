@@ -503,7 +503,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             }
             if (name == "get_news") {
                 val lang = if (prefs.getString("lang", "") == "Hindi") "hi" else "en"
-                return News.headlines(args.optString("topic", ""), lang)
+                return News.headlines(args.optString("topic", ""), lang, app)
             }
             if (name == "health_check") return Health.check(prefs)
             if (name == "check_usage") return Usage.textSummary(prefs)
@@ -820,7 +820,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
         val st = Act.begin(1, "Deep research", "Question:\n" + q + "\n\nThe question is split into parts, each part is searched, then one full report is written. This can take 1 to 2 minutes.")
         val g = ++curReq
         thread {
-            val r = Research.run(key, q, p)
+            val r = Research.run(key, q, p, app)
             if (g != curReq) return@thread
             Act.ok(st, "Report ready", r.take(700))
             Act.end()
@@ -1107,7 +1107,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
     private fun webAnswer(key: String, q0: String): Reply {
         val q = if (Regex("hut\\s*bay", RegexOption.IGNORE_CASE).containsMatchIn(q0) && !q0.contains("andaman", true)) q0 + " Little Andaman Andaman Nicobar India" else q0
         val sS = Act.begin(1, "Searching the web", "Query:\n" + q)
-        val brave = Providers.brave(q)
+        val brave = Providers.brave(q, app)
         val rs0 = Providers.lastResults
         if (brave != null && rs0.isNotEmpty()) Act.ok(sS, rs0.size.toString() + " results from Brave Search", rs0.joinToString("\n\n") { "\u2022 " + it.first + "\n  " + it.second })
         else Act.ok(sS, "Using Google Search through the model", "Brave Search gave no results, so the model searches by itself.")
@@ -1591,7 +1591,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                         val topic = c.optJSONObject("args")?.optString("topic", "") ?: ""
                         val stN = Act.begin(2, if (topic.isBlank()) "Getting news" else "Getting news: $topic", "get_news(topic=\"$topic\")")
                         val lang = if (prefs.getString("lang", "") == "Hindi") "hi" else "en"
-                        val r = News.headlines(topic, lang)
+                        val r = News.headlines(topic, lang, app)
                         Act.ok(stN, r.take(120), r)
                         pre[idx] = Reply(r, "Here are the news headlines")
                     } else if (c.getString("name") == "health_check") {
