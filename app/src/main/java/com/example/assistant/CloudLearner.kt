@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap
  * it is put on a short cooldown and the next model answers the same item.
  *
  * No phone CPU is used here, so it does not heat the phone; it works whenever the owner asks.
- * The on-device brain stays exactly as it was and is only used when no API model answers.
+ * There is no on-device model any more; only API models are used.
  */
 object CloudLearner {
     data class Target(val prov: String, val id: String) {
@@ -88,7 +88,7 @@ object CloudLearner {
     /** Short label for the Learning screen, e.g. "Gemini, Groq, OpenRouter free (5 models)". */
     fun summary(c: Context): String {
         val all = targets(c)
-        if (all.isEmpty()) return "No API key added yet, so the on-device brain is used."
+        if (all.isEmpty()) return "No API key added yet, so learning only saves raw notes."
         val provs = all.map { it.prov }.distinct().joinToString(", ") { Models.nice(it).let { n -> if (it == "openrouter") "OpenRouter free" else n } }
         return "Learns with your API models ($provs), ${all.size} in rotation."
     }

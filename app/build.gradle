@@ -61,7 +61,6 @@ dependencies {
     // Shizuku: used ONLY for the fixed read-only checks in ShizukuReader (no free-text commands).
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
-    implementation 'com.google.mediapipe:tasks-genai:0.10.24'
     testImplementation 'junit:junit:4.13.2'
     // The android.jar used for plain JUnit tests only has STUB org.json classes that throw at
     // runtime. KnowledgeLibrary uses org.json for its on-disk format, so unit tests that touch it

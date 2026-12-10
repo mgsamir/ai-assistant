@@ -193,10 +193,10 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         fun timeLeft() = System.currentTimeMillis() < deadline
     }
 
-    /** API models first (no phone CPU, so no heat); the on-device brain only if no API model answers. */
+    /** Understands text with the API models (no phone CPU, so no heat). */
     private fun understand(run: Run, system: String, user: String): String? {
         if (run.useCloud) CloudLearner.think(run.c, system, user)?.let { return it }
-        return if (Brain.isInstalled(run.c)) Brain.think(run.c, system, user) else null
+        return null
     }
 
     override fun doWork(): Result {
@@ -217,7 +217,7 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         }
         val upgrades = UpgradeManager(memory)
         val auditor = SelfAuditor(memory)
-        val run = Run(c, upgrades, useCloud, useCloud || Brain.isInstalled(c), System.currentTimeMillis() + TIME_BUDGET_MS)
+        val run = Run(c, upgrades, useCloud, useCloud, System.currentTimeMillis() + TIME_BUDGET_MS)
         val curiousHalf = System.currentTimeMillis() + TIME_BUDGET_MS / 2
         val studiedTopics = mutableListOf<String>()
 
@@ -274,8 +274,6 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             }
         } catch (e: Exception) {
             android.util.Log.e("Learning", "Learning run failed", e)
-        } finally {
-            Brain.close()
         }
 
         p.edit().putLong("learning_last_run", System.currentTimeMillis())
@@ -283,7 +281,7 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             .putInt("learning_total", p.getInt("learning_total", 0) + run.learned)
             .putString("learning_last_topics", studiedTopics.joinToString(", "))
             .apply()
-        memory.log("self_learning", "Learned ${run.learned} new items" + (if (run.useBrain) (if (run.useCloud) " (via API models)" else " (via on-device brain)") else " (no API model or brain; saved raw notes)") +
+        memory.log("self_learning", "Learned ${run.learned} new items" + (if (run.useBrain) " (via API models)" else " (no API model; saved raw notes)") +
             "; chose to study: ${studiedTopics.joinToString(", ")}; upgrades proposed: ${run.proposed}")
         LearningReportNotifier.notify(c, run.learned, studiedTopics)
         return Result.success()

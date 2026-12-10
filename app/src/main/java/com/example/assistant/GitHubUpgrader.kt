@@ -100,12 +100,12 @@ class GitHubUpgrader(private val context: Context, private val prefs: SharedPref
         val candidates = route.choices.filter { it.provider in setOf("groq", "openrouter", "gemini") }
             .sortedBy { if (it.provider == "gemini") 1 else 0 }
         fun clean(raw: String?) = raw?.trim()?.removePrefix("```kotlin")?.removePrefix("```")?.removeSuffix("```")?.trim()
-        // Cloud models first (better code); if none works, the on-device brain drafts it offline.
+        // Cloud (API) models only.
         return (ModelRouter.firstSuccessful(route.copy(tier = ModelRouter.Tier.DEEP, choices = candidates), hasKey) { choice ->
             val raw = if (choice.provider == "gemini") Providers.geminiChat(Keys.get(prefs), choice.model, system, prompt)
                 else Providers.chatWith(choice.provider, choice.model, system, emptyList(), prompt)
             clean(raw)
-        } ?: clean(Brain.think(context, system, prompt)))?.takeIf { it.isNotBlank() && it.length <= 16_000 && it.lines().size <= 140 && !leaksSecrets(it) }
+        })?.takeIf { it.isNotBlank() && it.length <= 16_000 && it.lines().size <= 140 && !leaksSecrets(it) }
     }
 
     /** Real regex checks (the old contains("BuildConfig.*KEY") was a literal string and never matched). */
