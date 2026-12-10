@@ -1634,7 +1634,7 @@ class MainActivity : Activity() {
     // Giving an APK in the chat works like other chat assistants: the app scans the file on the phone (package, permissions,
     // libraries, websites, files, signing cert) and attaches that scan as text, so the model can answer the user's question about it.
     private fun attachApkReport(u: Uri, nm: String) {
-        runOnUiThread { Toast.makeText(this, "Reading the APK, a few seconds", Toast.LENGTH_SHORT).show() }
+        runOnUiThread { Toast.makeText(this, "Reading the APK. Big files can take up to a minute, wait for the file chip above the message box", Toast.LENGTH_LONG).show() }
         val f = java.io.File(cacheDir, "picked.apk")
         contentResolver.openInputStream(u)?.use { ins -> f.outputStream().use { ins.copyTo(it) } } ?: return
         val rep = try { AppReport.buildFromArchive(applicationContext, f.absolutePath) } catch (e: Throwable) { "Couldn't scan this APK: ${e.message}" }
@@ -1645,6 +1645,7 @@ class MainActivity : Activity() {
         runOnUiThread {
             refreshHints()
             if (orbScreen.visibility == View.VISIBLE) closeOrb()
+            Toast.makeText(this, "APK scanned. Now type your question and send.", Toast.LENGTH_LONG).show()
         }
     }
 
