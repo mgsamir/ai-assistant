@@ -23,3 +23,4 @@ Ye project ki permanent memory hai. Har kaam, naye feature, aur update se pehle 
 - File attach look (branch fix-apk-crash): attached non-image file shows as a big ChatGPT-style tile with grey X in the input; after sending, a file chip (icon + name) shows in the chat.
 - Chat file chip is a rounded pill with chevron; if reading a picked file fails, an 'Upload failed / Unsent - Retry' chip shows and Retry runs it again (branch fix-apk-crash).
 - APK scan supports any size (branch fix-apk-crash): dex files are read in 4 MB pieces instead of whole, no 30/60 MB skip, 3 minute time budget; failures show the Upload failed / Retry chip.
+- Any file size (branch fix-apk-crash): picked files stream to disk. <=8 MB inline; bigger PDF/audio/video/text upload to Gemini Files API when sent (GeminiFiles.kt, up to ~5 min processing); other big files attach a text description (type, size, SHA-256). Big APKs scan on the phone. Nothing is read fully into memory.

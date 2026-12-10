@@ -1489,7 +1489,13 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                         .put("parts", JSONArray().put(JSONObject().put("text", a))))
                 }
                 val lastParts = JSONArray().put(JSONObject().put("text", q))
-                if (att != null) lastParts.put(JSONObject().put("inlineData",
+                val refAtt = att != null && att.first.startsWith("ref:")
+                if (att != null && refAtt) {
+                    // big file: stream it to the Gemini Files API instead of putting it in the request
+                    val up = try { GeminiFiles.upload(key, java.io.File(att.second), att.first.removePrefix("ref:"), java.io.File(att.second).name) } catch (e: Throwable) { null }
+                    if (up == null) { postG(g) { deliver("I couldn't upload that big file to Gemini. Check the internet and try again.", q, true) }; return@thread }
+                    lastParts.put(JSONObject().put("fileData", JSONObject().put("mimeType", up.second).put("fileUri", up.first)))
+                } else if (att != null) lastParts.put(JSONObject().put("inlineData",
                     JSONObject().put("mimeType", att.first).put("data", att.second)))
                 contents.put(JSONObject().put("role", "user").put("parts", lastParts))
                 val body = JSONObject()
@@ -1515,7 +1521,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                             .openConnection() as HttpURLConnection
                         c.requestMethod = "POST"
                         c.connectTimeout = 8000
-                        c.readTimeout = GeminiOrder.readTimeoutMs(m, lvl)
+                        c.readTimeout = if (refAtt) maxOf(120000, GeminiOrder.readTimeoutMs(m, lvl)) else GeminiOrder.readTimeoutMs(m, lvl)
                         c.setRequestProperty("Content-Type", "application/json")
                         c.setRequestProperty("x-goog-api-key", key)
                         c.doOutput = true
