@@ -641,9 +641,13 @@ class MainActivity : Activity() {
     }
 
     private fun pickRead(u: Uri) {
+        pendLoading = uriName(u); pendAtt = null; pendBmp = null; refreshHints()
+        val my = ++loadToken
         kotlin.concurrent.thread {
             try { readPicked(u) } catch (e: Throwable) {
                 runOnUiThread { addUploadFailed(uriName(u)) { pickRead(u) } }
+            } finally {
+                runOnUiThread { if (my == loadToken) pendLoading = null else { pendAtt = null; pendBmp = null }; refreshHints() }
             }
         }
     }
@@ -1359,6 +1363,9 @@ class MainActivity : Activity() {
 
     // ---------- "+" menu: photo, camera, file, map, image/video/music banana ----------
     private var pendAtt: Pair<String, String>? = null
+    // name of a file that is being read right now: the card shows at once with a spinner (like ChatGPT), then turns into the attached file
+    private var pendLoading: String? = null
+    private var loadToken = 0
     private var pendName = ""
     private var pendBmp: android.graphics.Bitmap? = null
     private var pendMode = ""
@@ -1400,6 +1407,27 @@ class MainActivity : Activity() {
     // jodi hui photo / file ka chhota preview (X se hatao, photo par dabao to editor khule)
     private fun attView(): View {
         val box = FrameLayout(this)
+        val loadingName = pendLoading
+        if (loadingName != null && pendAtt == null) {
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#262626")); setStroke(dp(1), Color.parseColor("#3A3A3A")) }
+            }
+            col.addView(SpinDots(this), LinearLayout.LayoutParams(dp(40), dp(40)))
+            col.addView(TextView(this).apply {
+                text = loadingName; textSize = 11f; setTextColor(Color.parseColor("#B8B8BE")); maxLines = 1; gravity = Gravity.CENTER
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            col.addView(TextView(this).apply { text = "Uploading..."; textSize = 10f; setTextColor(Color.parseColor("#8A8A92")); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
+            box.addView(col, FrameLayout.LayoutParams(dp(110), dp(110)).apply { topMargin = dp(8); rightMargin = dp(8) })
+            box.addView(TextView(this).apply {
+                text = "\u2715"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#4A4A4F")) }
+                setOnClickListener { loadToken++; pendLoading = null; refreshHints() }
+            }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.END))
+            return box
+        }
         val bmp = pendBmp
         val tile: View
         if (bmp != null) {
@@ -1453,6 +1481,7 @@ class MainActivity : Activity() {
             pendMode == "research" -> "What do you want to research?"
             pendMode == "learn" -> "What do you want to learn?"
             pendMode == "agent" -> "What should the agent do?"
+            pendLoading != null -> "Uploading the file..."
             pendAtt != null -> "Ask a question"
             else -> "Ask AI"
         }
@@ -1470,7 +1499,7 @@ class MainActivity : Activity() {
         if (pendAtt == null) pendBmp = null
         chipRow.removeAllViews()
         val label = when (pendMode) { "research" -> "Research"; "learn" -> "Learn"; "agent" -> "Agent"; "image" -> "Create image"; else -> "" }
-        chipRow.visibility = if (label.isEmpty() && pendAtt == null) View.GONE else View.VISIBLE
+        chipRow.visibility = if (label.isEmpty() && pendAtt == null && pendLoading == null) View.GONE else View.VISIBLE
         if (label.isNotEmpty()) {
             val c = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -1486,7 +1515,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { leftMargin = dp(8) })
             chipRow.addView(c)
         }
-        if (pendAtt != null) chipRow.addView(attView(), LinearLayout.LayoutParams(-2, -2).apply { if (label.isNotEmpty()) leftMargin = dp(10) })
+        if (pendAtt != null || pendLoading != null) chipRow.addView(attView(), LinearLayout.LayoutParams(-2, -2).apply { if (label.isNotEmpty()) leftMargin = dp(10) })
         pillRow.removeAllViews()
         pillRow.visibility = if (pendMode == "research") View.VISIBLE else View.GONE
         if (pendMode == "research") {
@@ -1674,6 +1703,8 @@ class MainActivity : Activity() {
             if (rq == 102) camUri?.let { try { contentResolver.delete(it, null, null) } catch (e: Exception) { } }
             return
         }
+        val loadUri = if (rq == 101 || rq == 103) d?.data else null
+        val myLoad = if (loadUri != null) { pendLoading = uriName(loadUri); pendAtt = null; pendBmp = null; refreshHints(); ++loadToken } else -1
         kotlin.concurrent.thread {
             try {
                 when (rq) {
@@ -1699,6 +1730,11 @@ class MainActivity : Activity() {
                     if (fu != null && rq != 105) addUploadFailed(uriName(fu)) { pickRead(fu) }
                     else Toast.makeText(this, "Couldn't open this file", Toast.LENGTH_SHORT).show()
                 }
+            } finally {
+                if (loadUri != null) runOnUiThread {
+                    if (myLoad == loadToken) pendLoading = null else { pendAtt = null; pendBmp = null }   // cancelled with X: drop the result
+                    refreshHints()
+                }
             }
         }
     }
@@ -1706,7 +1742,6 @@ class MainActivity : Activity() {
     // Giving an APK in the chat works like other chat assistants: the app scans the file on the phone (package, permissions,
     // libraries, websites, files, signing cert) and attaches that scan as text, so the model can answer the user's question about it.
     private fun attachApkReport(u: Uri, nm: String) {
-        runOnUiThread { Toast.makeText(this, "Reading the APK. Big files can take up to a minute, wait for the file chip above the message box", Toast.LENGTH_LONG).show() }
         val f = java.io.File(cacheDir, "picked.apk")
         contentResolver.openInputStream(u)?.use { ins -> f.outputStream().use { ins.copyTo(it) } } ?: throw java.io.IOException("cannot open file")
         val rep = AppReport.buildFromArchive(applicationContext, f.absolutePath)
@@ -1718,7 +1753,6 @@ class MainActivity : Activity() {
         runOnUiThread {
             refreshHints()
             if (orbScreen.visibility == View.VISIBLE) closeOrb()
-            Toast.makeText(this, "APK scanned. Now type your question and send.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -5385,6 +5419,7 @@ class MainActivity : Activity() {
 
     // ---------- bataon ke kaam ----------
     private fun sendInput(spoken: Boolean = false) {
+        if (pendLoading != null) { Toast.makeText(this, "The file is still uploading, wait a moment", Toast.LENGTH_SHORT).show(); return }
         var t = input.text.toString().trim()
         if (t.isEmpty() && pendAtt == null && (pendMode.isEmpty() || pendMode == "learn")) {
             openOrb()
@@ -5811,6 +5846,7 @@ class MainActivity : Activity() {
     }
 
     private fun sendOrbText() {
+        if (pendLoading != null) { Toast.makeText(this, "The file is still uploading, wait a moment", Toast.LENGTH_SHORT).show(); return }
         var t = orbInput.text.toString().trim()
         if (t.isEmpty()) return
         if (pendingImageText.isNotEmpty()) { if (CANCEL_RE.containsMatchIn(t)) pendingImageText = "" else if (pendAtt == null) pendMode = "image" }
