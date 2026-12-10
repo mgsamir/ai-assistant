@@ -21,3 +21,4 @@ Ye project ki permanent memory hai. Har kaam, naye feature, aur update se pehle 
 - APK crash fix (branch fix-apk-crash): attaching an APK in chat read the whole file into memory (OutOfMemoryError, not caught) and crashed the app. APK files now open the APK checker (streamed copy), other attachments are capped at 20 MB, and the picker thread catches Throwable.
 - APK in chat (same branch fix-apk-crash): attaching an APK now scans it on the phone and attaches the report as text, so the assistant answers about it in the chat (like other chat assistants) instead of opening a separate report screen.
 - File attach look (branch fix-apk-crash): attached non-image file shows as a big ChatGPT-style tile with grey X in the input; after sending, a file chip (icon + name) shows in the chat.
+- Chat file chip is a rounded pill with chevron; if reading a picked file fails, an 'Upload failed / Unsent - Retry' chip shows and Retry runs it again (branch fix-apk-crash).
