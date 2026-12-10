@@ -15,7 +15,7 @@ class SelfAuditor(private val memory: MemoryManager) {
     fun audit(reader: RepoReader): Report {
         val base = "app/src/main/java/com/example/assistant/"
         val inspect = listOf(base + "Assistant.kt", base + "SecurityManager.kt", base + "ModelRouter.kt", base + "MemoryManager.kt",
-            base + "SystemRunner.kt", base + "MainActivity.kt", base + "LearningWorker.kt", base + "Brain.kt",
+            base + "SystemRunner.kt", base + "MainActivity.kt", base + "LearningWorker.kt",
             "app/src/main/AndroidManifest.xml", "app/build.gradle", "core/security.py", "core/runner.py", "core/server.py",
             "app/src/test/java/com/example/assistant/SecurityManagerTest.kt", "app/src/test/java/com/example/assistant/ModelRouterTest.kt")
         val files = inspect.associateWith { path -> try { reader.read(path) } catch (_: Exception) { null } }
@@ -98,7 +98,6 @@ class SelfAuditor(private val memory: MemoryManager) {
                 listOf("memory", "remember", "context", "history") to "MemoryManager.kt",
                 listOf("linux", "process", "battery", "storage", "network", "wifi", "port", "monitor") to "SystemRunner.kt",
                 listOf("learn", "feed", "rss", "youtube", "knowledge", "news") to "LearningWorker.kt",
-                listOf("on-device", "offline", "brain", "litert", "mediapipe") to "Brain.kt",
                 listOf("malware", "app scan", "virus", "phishing", "harmful app") to "Security.kt",
                 listOf("upgrade", "self-update", "pull request") to "GitHubUpgrader.kt"
             )
