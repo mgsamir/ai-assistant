@@ -1493,7 +1493,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 if (att != null && refAtt) {
                     // big file: stream it to the Gemini Files API instead of putting it in the request
                     val up = try { GeminiFiles.upload(key, java.io.File(att.second), att.first.removePrefix("ref:"), java.io.File(att.second).name) } catch (e: Throwable) { null }
-                    if (up == null) { postG(g) { deliver("I couldn't upload that big file to Gemini. Check the internet and try again.", q, true) }; return@thread }
+                    if (up == null) { postG(g) { deliver(Reply("I couldn't upload that big file to Gemini. Check the internet and try again.", "I couldn't upload that file"), q, true) }; return@thread }
                     lastParts.put(JSONObject().put("fileData", JSONObject().put("mimeType", up.second).put("fileUri", up.first)))
                 } else if (att != null) lastParts.put(JSONObject().put("inlineData",
                     JSONObject().put("mimeType", att.first).put("data", att.second)))
