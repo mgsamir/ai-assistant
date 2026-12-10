@@ -44,25 +44,44 @@ object AppReport {
                 }
                 val urlRe = Regex("https?://[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]{4,110}")
                 val clsRe = Regex("L[a-zA-Z0-9_/$]{4,110};")
-                var total = 0L
+                // Scan every dex of any size in 4 MB pieces (never the whole dex in memory), with a 3 minute time budget.
+                val deadline = System.currentTimeMillis() + 180_000L
+                val CH = 4 * 1024 * 1024
+                val OV = 300
                 for (e in z.entries()) {
                     if (!(e.name.startsWith("classes") && e.name.endsWith(".dex"))) continue
-                    if (e.size > 30_000_000L || total > 60_000_000L) continue
-                    total += e.size
-                    val t = String(z.getInputStream(e).use { it.readBytes() }, Charsets.ISO_8859_1)
-                    for (nd in NEEDLES) {
-                        val i = t.indexOf(nd)
-                        if (i >= 0 && ev.length < 14000) {
-                            val s2 = t.substring(maxOf(0, i - 70), minOf(t.length, i + nd.length + 90)).map { if (it.code in 32..126) it else '.' }.joinToString("")
-                            ev.append("[").append(nd).append("] (").append(e.name).append(")\n  ").append(s2).append("\n")
+                    if (System.currentTimeMillis() > deadline) { sb.append("\n(Scan stopped after 3 minutes; the rest of the code was not read.)\n"); break }
+                    val seenNeedles = HashSet<String>()
+                    val buf = ByteArray(CH + OV)
+                    var carry = 0
+                    z.getInputStream(e).use { ins ->
+                        while (true) {
+                            var n = 0
+                            while (n < CH) { val r = ins.read(buf, carry + n, CH - n); if (r < 0) break; n += r }
+                            if (n <= 0) break
+                            val len = carry + n
+                            val t = String(buf, 0, len, Charsets.ISO_8859_1)
+                            for (nd in NEEDLES) {
+                                if (nd in seenNeedles) continue
+                                val i = t.indexOf(nd)
+                                if (i >= 0 && ev.length < 14000) {
+                                    seenNeedles.add(nd)
+                                    val s2 = t.substring(maxOf(0, i - 70), minOf(t.length, i + nd.length + 90)).map { if (it.code in 32..126) it else '.' }.joinToString("")
+                                    ev.append("[").append(nd).append("] (").append(e.name).append(")\n  ").append(s2).append("\n")
+                                }
+                            }
+                            for (m in urlRe.findAll(t)) { if (m.range.first < carry) continue; val u = m.value; val host = u.substringAfter("://").substringBefore("/").substringBefore(":"); if (host.contains('.')) hosts[host] = (hosts[host] ?: 0) + 1 }
+                            for (m in clsRe.findAll(t)) {
+                                if (m.range.first < carry) continue
+                                val cn = m.value.drop(1).dropLast(1).replace('/', '.')
+                                val pp = cn.split('.').dropLast(1).take(3).joinToString(".")
+                                pkgs[pp] = (pkgs[pp] ?: 0) + 1
+                                if (classes.size < 160 && KEYS.any { cn.lowercase().contains(it) }) classes.add(cn)
+                            }
+                            if (n < CH || System.currentTimeMillis() > deadline) break
+                            carry = minOf(OV, len)
+                            System.arraycopy(buf, len - carry, buf, 0, carry)
                         }
-                    }
-                    for (m in urlRe.findAll(t)) { val u = m.value; val host = u.substringAfter("://").substringBefore("/").substringBefore(":"); if (host.contains('.')) hosts[host] = (hosts[host] ?: 0) + 1 }
-                    for (m in clsRe.findAll(t)) {
-                        val cn = m.value.drop(1).dropLast(1).replace('/', '.')
-                        val pp = cn.split('.').dropLast(1).take(3).joinToString(".")
-                        pkgs[pp] = (pkgs[pp] ?: 0) + 1
-                        if (classes.size < 160 && KEYS.any { cn.lowercase().contains(it) }) classes.add(cn)
                     }
                 }
             }

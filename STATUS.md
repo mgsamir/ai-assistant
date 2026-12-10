@@ -22,3 +22,4 @@ Ye project ki permanent memory hai. Har kaam, naye feature, aur update se pehle 
 - APK in chat (same branch fix-apk-crash): attaching an APK now scans it on the phone and attaches the report as text, so the assistant answers about it in the chat (like other chat assistants) instead of opening a separate report screen.
 - File attach look (branch fix-apk-crash): attached non-image file shows as a big ChatGPT-style tile with grey X in the input; after sending, a file chip (icon + name) shows in the chat.
 - Chat file chip is a rounded pill with chevron; if reading a picked file fails, an 'Upload failed / Unsent - Retry' chip shows and Retry runs it again (branch fix-apk-crash).
+- APK scan supports any size (branch fix-apk-crash): dex files are read in 4 MB pieces instead of whole, no 30/60 MB skip, 3 minute time budget; failures show the Upload failed / Retry chip.
