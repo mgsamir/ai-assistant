@@ -585,6 +585,24 @@ class MainActivity : Activity() {
         scrollDown()
     }
 
+    // sent file shown in the chat (right side): file icon + name, like ChatGPT
+    private fun addFileChip(name: String) {
+        val row = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, dp(4)) }
+        val chip = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(10), dp(16), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.parseColor("#262626")) }
+        }
+        chip.addView(IconView(this).apply { kind = 30; tint = Color.parseColor("#D0D0D4") }, LinearLayout.LayoutParams(dp(28), dp(28)))
+        chip.addView(TextView(this).apply {
+            text = name; textSize = 15f; setTextColor(Color.WHITE); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            maxWidth = (resources.displayMetrics.widthPixels * 0.6f).toInt()
+        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+        row.addView(chip)
+        chatList.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        scrollDown()
+    }
+
     private fun updatePendingRow() {
         val tv = pendTitle ?: return
         if (pending == null) return
@@ -1356,19 +1374,24 @@ class MainActivity : Activity() {
                 setOnClickListener { editAtt() }
             }, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(4); bottomMargin = dp(4) })
         } else {
-            tile = TextView(this).apply {
-                text = pendName; textSize = 14f; setTextColor(Color.WHITE); maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#161616")) }
+            // file tile like ChatGPT: big rounded square, file icon, short name under it
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#262626")); setStroke(dp(1), Color.parseColor("#3A3A3A")) }
             }
-            box.addView(tile, FrameLayout.LayoutParams(dp(150), dp(56)).apply { topMargin = dp(8); rightMargin = dp(8) })
+            col.addView(IconView(this).apply { kind = 30; tint = Color.parseColor("#D0D0D4") }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            col.addView(TextView(this).apply {
+                text = pendName; textSize = 11f; setTextColor(Color.parseColor("#B8B8BE")); maxLines = 2; gravity = Gravity.CENTER
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            tile = col
+            box.addView(tile, FrameLayout.LayoutParams(dp(110), dp(110)).apply { topMargin = dp(8); rightMargin = dp(8) })
         }
         box.addView(TextView(this).apply {
             text = "\u2715"; textSize = 13f; gravity = Gravity.CENTER
-            setTextColor(Color.BLACK)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#4A4A4F")) }
             setOnClickListener { pendAtt = null; pendBmp = null; refreshHints() }
         }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.END))
         return box
@@ -5345,6 +5368,7 @@ class MainActivity : Activity() {
         }
         val att = pendAtt
         val tag = thumbTag()
+        if (att != null && !att.first.startsWith("image/") && pendName.isNotBlank()) addFileChip(pendName)
         pendAtt = null
         refreshHints()
         e.imgTag = tag
