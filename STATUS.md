@@ -36,12 +36,20 @@ Done, merged to main:
   description (VtScan.checkFile(), a direct synchronous hash lookup). Known residual gap: images and
   small (<=8 MB) non-APK/PDF/audio/video/text attachments still go straight through with no hash check
   (they're sent inline, not described) -- flagged, not fixed, to avoid hashing every photo in this PR.
+- Approval Gate for self-upgrade -- traced every caller of GitHubUpgrader.draftAndApprove(): the
+  Upgrades screen's "Approve / create PR" button was fine (a real on-screen tap). But Assistant.kt's
+  approve_upgrade chat/voice tool called draftAndApprove() DIRECTLY, with no human confirmation at all --
+  the model could approve and open a real GitHub PR just by fuzzy-matching a title, unlike
+  run_phone_command/confirm_phone_command which require an actual AlertDialog tap first. Fixed in the
+  same style as SecurityManager's CONFIRM-command gate: UpgradeManager now has its own
+  requestUpgradeApproval/verifyUpgradeApproval/consumeVerifiedUpgradeApproval (5-min TTL, single-use,
+  verify callable only from a real tap). approve_upgrade now only raises an onUpgradeApprovalRequest
+  on-screen dialog (MainActivity); only that dialog's own "Approve" tap can run draftAndApprove(). The
+  tool's reply to the model now says a confirmation prompt appeared and chat/voice "yes" doesn't approve it.
 
 Still open (backlog, do one at a time, PR + approval each):
 - Kill Switch -- one tap/flag to stop all automation, tool calls and network use immediately. Nothing
   built yet.
-- Approval Gate for self-upgrade -- UpgradeManager already has an approval queue; hasn't been reviewed
-  specifically against "does every self-upgrade path actually require approval before it executes".
 - Learning & Memory Shield -- info the Learning pipeline pulls in is scanned by PromptGuard, but there's
   no separate quarantine-until-reviewed step before it can influence an UpgradeManager proposal.
 - Advanced (optional, lower priority): Audit Log (partially there via MemoryManager/ToolShield logs, not

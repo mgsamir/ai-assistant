@@ -397,6 +397,37 @@ class MainActivity : Activity() {
                     .show()
             }
         }
+
+        // Approval Gate: same rule as onConfirmRequest above, for self-upgrade approvals. The chat/voice
+        // approve_upgrade tool only gets this far as a request to SHOW this dialog -- it cannot approve
+        // anything itself. Only this "Approve" button's own tap calls UpgradeManager.verifyUpgradeApproval(),
+        // and only after that does the actual draft + GitHub PR run, on a background thread, exactly like
+        // the "Approve / create PR" button on the Upgrades screen.
+        override fun onUpgradeApprovalRequest(id: String, title: String) {
+            runOnUiThread {
+                android.app.AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Approve self-upgrade?")
+                    .setMessage("Draft a reviewed code change for:\n\n$title\n\nand open it as a GitHub Pull Request (never merged automatically -- you still review and merge it yourself)?\n\nOnly you can approve this here. The AI cannot approve it.")
+                    .setPositiveButton("Approve") { _, _ ->
+                        UpgradeManager.verifyUpgradeApproval(id)
+                        if (UpgradeManager.consumeVerifiedUpgradeApproval(id)) {
+                            Toast.makeText(this@MainActivity, "Drafting reviewed patch…", Toast.LENGTH_SHORT).show()
+                            Thread {
+                                val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+                                val um = UpgradeManager(MemoryManager(p))
+                                val gw = GitHubUpgrader(this@MainActivity, p, um)
+                                val res = try { gw.draftAndApprove(id) } catch (e: Exception) { GitHubUpgrader.Result(false, e.message ?: "Failed") }
+                                runOnUiThread {
+                                    Toast.makeText(this@MainActivity, if (res.ok) "PR opened for \"$title\"" else res.message, Toast.LENGTH_LONG).show()
+                                }
+                            }.start()
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .setCancelable(false)
+                    .show()
+            }
+        }
     }
 
     private fun showChat(raw: String) {
