@@ -10,6 +10,11 @@ Ye project ki permanent memory hai. Har kaam, naye feature, aur update se pehle 
 - Badlav se pehle batao kya update ho raha hai, aur kuch bhi bina poochhe delete mat karo.
 - Merge sirf mere approval ke baad.
 
+## Permanent Rule: Code/Play Output Card
+- Jab bhi chat mein HTML/SVG/JS se chalne wala output aaye — game, app, website, widget, kuch bhi — uska code-block card ek toggle ke saath aaye: **Code** (jo abhi hai, syntax-highlighted) aur **Play** (sandboxed live preview, static screenshot nahi).
+- Kotlin/Python/bash jaisi languages jo phone par seedhe nahi chal sakti, unke liye sirf Code + Expand/copy rahega — Play tab sirf HTML/SVG/JS block par.
+- Play preview hamesha sandboxed rahe (file/content access band, external links system browser mein khulein) kyunki ye AI-generated/untrusted code hai.
+
 ## Status log
 - Profile and account (branch restore-profile-account): home screen avatar is photo-only (tap does nothing); the old profile sheet (showAccount) was removed because nothing opens it any more; Settings has an ACCOUNT section with photo, name, Saved memory, Usage, Phone access, Delete all chats and About. Drawer avatar opens Settings. These five commits were only on assistant-edits and never reached main, so they were re-applied on top of the current Settings design. Merged: not yet.
 - Usage report text is English. CI uses gradle/actions/setup-gradle@v5.
@@ -27,3 +32,4 @@ Ye project ki permanent memory hai. Har kaam, naye feature, aur update se pehle 
 - Upload card (branch fix-apk-crash): the moment a file or APK is picked, a card with spinner and 'Uploading...' shows above the message box; it turns into the normal file tile when ready. Send is blocked while uploading; X cancels.
 - APK size (branch shrink-apk): the arm64-only / English-only filters were tried and then reverted on the owner's order; only the offline Brain system was removed. All CPU types and languages are kept. R8/minify NOT enabled.
 - Offline model (Brain: MediaPipe on-device AI, download/import, Settings Brain section) removed completely on the owner's order; app uses API models only (branch shrink-apk, PR #61).
+- Code/Play toggle for chat code blocks (branch feature/code-play-toggle, PR #62): any HTML, SVG or JS code block in chat (from CodeAgent or a normal reply) now shows a Code/Play segmented toggle in its card header instead of just "Expand". Code tab = existing syntax-highlighted view, unchanged. Play tab = sandboxed WebView (allowFileAccess/allowContentAccess off, http(s) links open in the system browser) that renders HTML live, wraps SVG in a minimal page, or wraps JS with a console.log output panel. Plain code (Kotlin/Python/etc.) unchanged: still Expand + copy, no Play. Only `MainActivity.kt` touched, 113 insertions / 5 deletions, nothing removed. CI build green. Merged: not yet, waiting for approval.
