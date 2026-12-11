@@ -35,6 +35,9 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -769,7 +772,88 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
     }
 
+    // ye languages seedhe phone ke WebView mein chal sakte hain, isliye inhe "Play" milta hai
+    private fun playableLang(lang: String): Boolean {
+        val l = lang.trim().lowercase()
+        return l == "html" || l == "htm" || l == "svg" || l == "javascript" || l == "js"
+    }
+
+    // lang khali ho (bina ```lang ke fence) to bhi content dekh kar pehchano ki ye chalne laayak hai
+    private fun isRunnable(lang: String, code: String): Boolean {
+        if (playableLang(lang)) return true
+        if (lang.isNotBlank()) return false
+        val head = code.trimStart().take(200).lowercase()
+        return head.startsWith("<!doctype html") || head.startsWith("<html") || head.startsWith("<svg")
+    }
+
+    // code ko ek chalne laayak poore HTML page mein lapetta hai (plain HTML already poora page hai)
+    private fun wrapForPlay(lang: String, code: String): String {
+        val trimmed = code.trimStart()
+        val l = lang.trim().lowercase()
+        return when {
+            l == "svg" || trimmed.startsWith("<svg") ->
+                "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+                "<style>body{margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#0d1117}svg{max-width:100%;height:auto}</style>" +
+                "</head><body>" + code + "</body></html>"
+            l == "javascript" || l == "js" ->
+                "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+                "<style>body{margin:0;padding:12px;background:#0d1117;color:#e6edf3;font:13px monospace;white-space:pre-wrap;word-break:break-word}</style>" +
+                "</head><body><div id=\"out\"></div><script>(function(){var o=document.getElementById('out');" +
+                "var old=console.log;console.log=function(){old.apply(console,arguments);" +
+                "o.textContent+=Array.prototype.slice.call(arguments).join(' ')+String.fromCharCode(10);};" +
+                "try{\n" + code + "\n}catch(e){o.textContent+='Error: '+e.message;}})();</script></body></html>"
+            else -> code // pehle se poora HTML hai
+        }
+    }
+
+    // code ka live preview: naya WebView, sirf tab par Play dabane par banta hai (sandboxed: file access band)
+    private fun buildPlayWebView(lang: String, code: String): WebView = WebView(this).apply {
+        setBackgroundColor(Color.parseColor("#0D1117"))
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val scheme = request.url.scheme
+                if (scheme == "http" || scheme == "https") {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, request.url)) } catch (e: Exception) { }
+                    return true
+                }
+                return false
+            }
+        }
+        loadDataWithBaseURL(null, wrapForPlay(lang, code), "text/html", "UTF-8", null)
+    }
+
+    // ChatGPT jaisa Code / Play segmented toggle
+    private fun codePlayTabs(onTab: (playing: Boolean) -> Unit): LinearLayout {
+        lateinit var codeTab: TextView
+        lateinit var playTab: TextView
+        fun style(tv: TextView, active: Boolean) {
+            tv.setTextColor(if (active) Color.parseColor("#0D1117") else Color.parseColor("#8E8E96"))
+            tv.background = if (active) GradientDrawable().apply { cornerRadius = dp(7).toFloat(); setColor(Color.parseColor("#3DFFA0")) } else null
+        }
+        codeTab = TextView(this).apply {
+            text = "Code"; textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }
+        playTab = TextView(this).apply {
+            text = "Play"; textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }
+        codeTab.setOnClickListener { style(codeTab, true); style(playTab, false); onTab(false) }
+        playTab.setOnClickListener { style(playTab, true); style(codeTab, false); onTab(true) }
+        style(codeTab, true); style(playTab, false)
+        return LinearLayout(this).apply {
+            background = GradientDrawable().apply { cornerRadius = dp(9).toFloat(); setColor(Color.parseColor("#0D1117")) }
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            addView(codeTab); addView(playTab)
+        }
+    }
+
     private fun codeCard(lang: String, code: String): View {
+        val runnable = isRunnable(lang, code)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#0D1117")); setStroke(dp(1), Color.parseColor("#30363D")) }
@@ -777,13 +861,37 @@ class MainActivity : Activity() {
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(6), dp(6), dp(6)); setBackgroundColor(Color.parseColor("#161B22")) }
         head.addView(TextView(this).apply { text = lang.ifBlank { "Code" }; textSize = 12.5f; setTextColor(Color.parseColor("#8E8E96")) },
             LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(TextView(this).apply {
-            text = "Expand"; textSize = 12.5f; setTextColor(Color.parseColor("#8FB4FF")); setPadding(dp(8), dp(6), dp(8), dp(6))
-            setOnClickListener { showCodeFull(lang, code) }
-        })
+
+        // niche ka hissa: code (hamesha) aur play (sirf runnable code ke liye, tab se switch hota hai)
+        val content = FrameLayout(this)
+        val codeView = codeBody(code, 13f)
+        content.addView(codeView, FrameLayout.LayoutParams(-1, -2))
+
+        if (runnable) {
+            var playWebView: WebView? = null
+            head.addView(codePlayTabs { playing ->
+                if (playing) {
+                    if (playWebView == null) {
+                        val wv = buildPlayWebView(lang, code)
+                        playWebView = wv
+                        content.addView(wv, FrameLayout.LayoutParams(-1, dp(280)))
+                    }
+                    codeView.visibility = View.GONE
+                    playWebView?.visibility = View.VISIBLE
+                } else {
+                    playWebView?.visibility = View.GONE
+                    codeView.visibility = View.VISIBLE
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        } else {
+            head.addView(TextView(this).apply {
+                text = "Expand"; textSize = 12.5f; setTextColor(Color.parseColor("#8FB4FF")); setPadding(dp(8), dp(6), dp(8), dp(6))
+                setOnClickListener { showCodeFull(lang, code) }
+            })
+        }
         head.addView(icon(8, 30) { copyCode(code) })
         card.addView(head)
-        card.addView(codeBody(code, 13f))
+        card.addView(content)
         return card
     }
 
