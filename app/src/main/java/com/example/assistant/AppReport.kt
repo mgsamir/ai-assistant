@@ -127,6 +127,17 @@ object AppReport {
         val sig = sigOf(pi)
         sb.append("\nSigning cert SHA-256: ").append(sig ?: "(none found)")
 
+        // File, Media & Malware Shield: this file isn't installed, so Security.kt's own scan never sees it --
+        // check VirusTotal directly on the attached file itself before saying anything about safety.
+        h("VirusTotal")
+        val vt = VtScan.checkFile(f)
+        sb.append(
+            if (Extra.vt.isEmpty()) "Not checked: no VirusTotal key set in Settings.\n"
+            else if (vt == null) "Could not check right now (rate limit, or no network).\n"
+            else if (!vt.known) "File not found on VirusTotal (new / unique file; not a safety guarantee by itself).\n"
+            else "${vt.mal} antivirus say virus, ${vt.susp} shak" + (if (vt.label.isNotBlank()) " (${vt.label})" else "") + "\n"
+        )
+
         // installed baseline: pehle apna hi app (agar package match kare), warna phone pe installed usi package ka app
         val ownPkg = c.packageName
         val base = try { pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS or (if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES)) } catch (e: Exception) { null }

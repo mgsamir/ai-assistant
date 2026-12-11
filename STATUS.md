@@ -15,6 +15,47 @@ Ye project ki permanent memory hai. Har kaam, naye feature, aur update se pehle 
 - Kotlin/Python/bash jaisi languages jo phone par seedhe nahi chal sakti, unke liye sirf Code + Expand/copy rahega — Play tab sirf HTML/SVG/JS block par.
 - Play preview hamesha sandboxed rahe (file/content access band, external links system browser mein khulein) kyunki ye AI-generated/untrusted code hai.
 
+## Security shields (owner's checklist, tracked here since memory doesn't persist across tools)
+Done, merged to main:
+- Tool & Automation Shield -- ToolShield.kt, PR #57.
+- Prompt Injection Shield -- PromptGuard.kt. PR #57-era version only guarded the background Learning
+  pipeline (LearningWorker, KnowledgeLibrary). PR #58 extended it to the live, same-turn tool paths too:
+  Providers.brave() (web_search), News.headlines() (get_news) and Research.run() now scan every
+  snippet/page/article before it reaches the model's prompt, and log detections via PromptGuard.logDetection.
+  Known residual gap: KnowledgeUpdater.research() still calls Providers.brave() without a Context, so its
+  own detections aren't logged (lower risk -- its output already goes through UpgradeManager's approval
+  queue before anything executes).
+- Secrets & API Key Shield -- every API key + the GitHub token were already Keystore-encrypted via
+  ApiKeys/GitHubToken. PR #59 found and fixed the one exception: the Lab secret (X-Lab-Secret header to
+  the user's own LAN lab server) was in plain SharedPreferences. Now goes through ApiKeys like everything
+  else; any previously-saved plain value auto-migrates (encrypts) the first time it's read.
+- File, Media & Malware Shield -- Security.kt/CodeScan.kt/VtScan.kt already VirusTotal-check every
+  *installed* app. PR #64 extended VirusTotal checking to files the user *attaches* in chat, which
+  aren't installed so that path never ran for them: AppReport.buildFromArchive() (attached APK --
+  chat attach and the APK-checker screen) and MainActivity.readPicked()'s big-unsupported-file
+  description (VtScan.checkFile(), a direct synchronous hash lookup). Known residual gap: images and
+  small (<=8 MB) non-APK/PDF/audio/video/text attachments still go straight through with no hash check
+  (they're sent inline, not described) -- flagged, not fixed, to avoid hashing every photo in this PR.
+- Approval Gate for self-upgrade -- traced every caller of GitHubUpgrader.draftAndApprove(): the
+  Upgrades screen's "Approve / create PR" button was fine (a real on-screen tap). But Assistant.kt's
+  approve_upgrade chat/voice tool called draftAndApprove() DIRECTLY, with no human confirmation at all --
+  the model could approve and open a real GitHub PR just by fuzzy-matching a title, unlike
+  run_phone_command/confirm_phone_command which require an actual AlertDialog tap first. Fixed in the
+  same style as SecurityManager's CONFIRM-command gate: UpgradeManager now has its own
+  requestUpgradeApproval/verifyUpgradeApproval/consumeVerifiedUpgradeApproval (5-min TTL, single-use,
+  verify callable only from a real tap). approve_upgrade now only raises an onUpgradeApprovalRequest
+  on-screen dialog (MainActivity); only that dialog's own "Approve" tap can run draftAndApprove(). The
+  tool's reply to the model now says a confirmation prompt appeared and chat/voice "yes" doesn't approve it.
+
+Still open (backlog, do one at a time, PR + approval each):
+- Kill Switch -- one tap/flag to stop all automation, tool calls and network use immediately. Nothing
+  built yet.
+- Learning & Memory Shield -- info the Learning pipeline pulls in is scanned by PromptGuard, but there's
+  no separate quarantine-until-reviewed step before it can influence an UpgradeManager proposal.
+- Advanced (optional, lower priority): Audit Log (partially there via MemoryManager/ToolShield logs, not
+  reviewed end-to-end), Sandbox Execution, Source Trust Scoring, PII Redaction, Dependency Check,
+  Anomaly/Rate Limit, RAG Poisoning Defense.
+
 ## Status log
 - Profile and account (branch restore-profile-account): home screen avatar is photo-only (tap does nothing); the old profile sheet (showAccount) was removed because nothing opens it any more; Settings has an ACCOUNT section with photo, name, Saved memory, Usage, Phone access, Delete all chats and About. Drawer avatar opens Settings. These five commits were only on assistant-edits and never reached main, so they were re-applied on top of the current Settings design. Merged: not yet.
 - Usage report text is English. CI uses gradle/actions/setup-gradle@v5.

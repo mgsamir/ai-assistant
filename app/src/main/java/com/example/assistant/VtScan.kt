@@ -26,6 +26,16 @@ object VtScan {
     fun cached(c: Context, pkg: String, update: Long): R? =
         parse(c.getSharedPreferences("p", Context.MODE_PRIVATE).getString("vt_$pkg", null), update)
 
+    // Koi bhi file (installed app na ho tab bhi) ki SHA-256 turant VirusTotal se poochho: chat mein attach
+    // ya APK-checker screen jaisi jagah jahan user turant jawab ka intezaar kar raha hai, cache/queue ke bina.
+    // File, Media & Malware Shield: koi bhi file jo user attach kare ya assistant kahin se laaye, open/trust
+    // hone se pehle isi se guzre.
+    fun checkFile(f: File): R? {
+        if (Extra.vt.isEmpty()) return null
+        if (System.currentTimeMillis() < stopUntil) return null
+        return try { lookup(f) } catch (e: Exception) { null }
+    }
+
     private fun sha256(f: File): String? = try {
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().use { ins ->

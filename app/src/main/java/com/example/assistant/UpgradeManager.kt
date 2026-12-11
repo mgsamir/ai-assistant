@@ -28,5 +28,49 @@ class UpgradeManager(private val memory: MemoryManager) {
             "dono" -> SOURCE_BOTH
             else -> raw
         }
+
+        // --- Approval Gate: a real, separately-verified owner tap, never a caller-supplied flag ---
+        // Same pattern as SecurityManager's CONFIRM-command gate for run_phone_command/confirm_phone_command.
+        // A model/tool call (approve_upgrade) can claim anything it likes ("user approved it"); that claim
+        // is NOT trusted here. The only way a pending approval becomes runnable is through
+        // verifyUpgradeApproval(), which must be called ONLY from a real native on-screen AlertDialog tap
+        // the owner physically made (see MainActivity.onUpgradeApprovalRequest) -- never from a model
+        // tool-call handler, and never from GitHubUpgrader/Assistant directly.
+        private data class PendingUpgradeApproval(val id: String, val createdAt: Long, @Volatile var verified: Boolean = false)
+        private val pendingUpgradeApprovals = java.util.concurrent.ConcurrentHashMap<String, PendingUpgradeApproval>()
+        private const val UPGRADE_CONFIRM_TTL_MS = 5 * 60 * 1000L // 5 minutes to tap "Approve" before it expires
+
+        private fun isFreshUpgradeApproval(p: PendingUpgradeApproval): Boolean = System.currentTimeMillis() - p.createdAt <= UPGRADE_CONFIRM_TTL_MS
+
+        private fun pruneUpgradeApprovals() {
+            val now = System.currentTimeMillis()
+            pendingUpgradeApprovals.entries.removeIf { now - it.value.createdAt > UPGRADE_CONFIRM_TTL_MS }
+        }
+
+        /** Registers (or refreshes) an unverified pending approval for this exact upgrade id. */
+        fun requestUpgradeApproval(id: String) {
+            pruneUpgradeApprovals()
+            pendingUpgradeApprovals[id] = PendingUpgradeApproval(id, System.currentTimeMillis())
+        }
+
+        /**
+         * Call ONLY from a real native UI confirmation (the "Approve" button of an on-screen AlertDialog
+         * the owner physically tapped) -- never from a model tool-call handler. Marks this upgrade id as
+         * owner-approved; consumeVerifiedUpgradeApproval() still has to be checked before anything runs,
+         * and it will only succeed once.
+         */
+        fun verifyUpgradeApproval(id: String) {
+            val existing = pendingUpgradeApprovals[id]
+            if (existing != null) existing.verified = true
+            else pendingUpgradeApprovals[id] = PendingUpgradeApproval(id, System.currentTimeMillis(), verified = true)
+        }
+
+        /** True exactly once: an un-expired, UI-verified approval exists for this id. Single-use. */
+        fun consumeVerifiedUpgradeApproval(id: String): Boolean {
+            val p = pendingUpgradeApprovals[id] ?: return false
+            val ok = p.verified && isFreshUpgradeApproval(p)
+            pendingUpgradeApprovals.remove(id)
+            return ok
+        }
     }
 }

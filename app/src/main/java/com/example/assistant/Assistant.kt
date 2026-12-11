@@ -41,6 +41,11 @@ interface UiCb {
     fun onConfirmRequest(command: String)
     // chat model ne photo ka fake markdown link likh diya: asli photo banane wala pipeline chalao
     fun onImageRequest(prompt: String) {}
+    // approve_upgrade tool ne ek self-upgrade approve karne ko kaha -- yahan bhi wahi rule hai jo
+    // onConfirmRequest mein hai: sirf ek asli on-screen tap hi UpgradeManager.verifyUpgradeApproval()
+    // chala sakta hai, chat mein "haan" bolne se nahi. Default no-op hai taaki is listener ko
+    // implement na karne wala UI fail-safe rahe (kuch bhi execute nahi hota, prompt hi nahi dikhega).
+    fun onUpgradeApprovalRequest(id: String, title: String) {}
 }
 
     private val WAKE = listOf("jarvis", "hey jarvis", "javis", "jarvish", "जार्विस", "जारविस", "जर्विस", "जार्वीस", "जार्विश", "हे जार्विस")
@@ -534,8 +539,12 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             if (name == "approve_upgrade") {
                 val q = args.optString("query", "").lowercase()
                 val match = upgradeMgr.pending().firstOrNull { it.title.lowercase().contains(q) } ?: return "No pending upgrade matches \"$q\"."
-                val res = githubUpgrader.draftAndApprove(match.id)
-                return if (res.ok) "Approved \"${match.title}\". A pull request was created on GitHub." else res.message
+                // Approval Gate: a chat/voice tool call is never enough on its own -- it only raises a real
+                // on-screen prompt. Only the owner's own tap there can run UpgradeManager.verifyUpgradeApproval()
+                // and actually draft/open the PR, same as run_phone_command/confirm_phone_command.
+                UpgradeManager.requestUpgradeApproval(match.id)
+                main.post { listeners.forEach { it.onUpgradeApprovalRequest(match.id, match.title) } }
+                return "A confirmation prompt for \"${match.title}\" has appeared on your screen. Only your tap there can approve it -- not your message here."
             }
             var out = ""
             val latch = java.util.concurrent.CountDownLatch(1)
@@ -1056,7 +1065,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             JSONObject().put("topic", str("Topic to research, e.g. \"Linux auth log monitoring\"")), listOf("topic")))
         f.put(fn("list_upgrades", "List every pending Upgrade Request waiting for the user's Approve/Deny (from internet research or self-audit), with its source and reason",
             JSONObject().put("note", str("Usually empty")), emptyList()))
-        f.put(fn("approve_upgrade", "Approve a pending Upgrade Request BY NAME: drafts a small reviewed code change and opens it as a GitHub Pull Request on a new branch (NEVER directly to main). Only call this when the user clearly says to approve/accept that specific upgrade",
+        f.put(fn("approve_upgrade", "Approve a pending Upgrade Request BY NAME. This does NOT draft or open anything by itself -- it only raises a real on-screen confirmation prompt; only the user's own tap on that prompt can actually draft a small reviewed code change and open it as a GitHub Pull Request on a new branch (NEVER directly to main). Him saying yes/approve in chat is NOT enough by itself and does not approve anything. Only call this when the user clearly says to approve/accept that specific upgrade",
             JSONObject().put("query", str("Part of the upgrade's title to match")), listOf("query")))
         f.put(fn("deny_upgrade", "Deny/dismiss a pending Upgrade Request by name -- it is removed and won't be suggested again unless the user asks again",
             JSONObject().put("query", str("Part of the upgrade's title to match")), listOf("query")))
@@ -1691,9 +1700,12 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                             Act.fail(stA, "No matching pending upgrade")
                             pre[idx] = Reply("No pending upgrade matches \"$qA\".", "No matching upgrade")
                         } else {
-                            val res = githubUpgrader.draftAndApprove(match.id)
-                            if (res.ok) Act.ok(stA, "Pull request created", res.message) else Act.fail(stA, res.message)
-                            pre[idx] = Reply(if (res.ok) "Approved \"${match.title}\". A new branch and pull request were created: ${res.prUrl}. Merge it yourself on GitHub." else res.message, if (res.ok) "Approved. Pull request created." else res.message)
+                            // Approval Gate: same rule as the text pipeline above -- the voice/Live tool call
+                            // only raises a real on-screen prompt; only the owner's own tap can approve it.
+                            UpgradeManager.requestUpgradeApproval(match.id)
+                            listeners.forEach { it.onUpgradeApprovalRequest(match.id, match.title) }
+                            Act.ok(stA, "Waiting for owner's on-screen approval", "Confirmation prompt shown for \"${match.title}\"")
+                            pre[idx] = Reply("A confirmation prompt for \"${match.title}\" has appeared on your screen. Only your tap there can approve it -- not your voice.", "Waiting for your on-screen tap.")
                         }
                     } else if (c.getString("name") == "deny_upgrade") {
                         val qD = (c.optJSONObject("args")?.optString("query", "") ?: "").lowercase()
