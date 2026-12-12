@@ -5,7 +5,28 @@ class UpgradeManager(private val memory: MemoryManager) {
     fun propose(title: String, reason: String, description: String, risk: String, location: String, source: String, patchPath: String = "", patchContent: String = ""): MemoryManager.Upgrade {
         require(listOf(title, reason, description, risk, location).all { it.isNotBlank() }) { "Upgrade proposal needs title, reason, description, risk and location." }
         require(source in setOf(SOURCE_INTERNET, SOURCE_REPO, SOURCE_BOTH))
-        return memory.saveUpgrade(MemoryManager.Upgrade("", title.take(120), reason.take(500), description.take(1200), risk.take(500), location.take(240), source, patchPath = patchPath.take(240), patchContent = patchContent.take(120_000)))
+
+        var t = title; var r = reason; var d = description; var status = "pending"
+        // Learning & Memory Shield quarantine: a proposal born from (or partly from) the open internet
+        // is scanned AGAIN here, field by field, as its own whole self -- separate from whatever
+        // scanning the source text already went through on its way in (e.g. LearningWorker already
+        // scans the page text and the brain's summary, but KnowledgeUpdater's raw search results never
+        // went through PromptGuard at all until this check). A proposal with a hard-blocked field
+        // (chat-template token, or 3+ instruction-like lines) is never stored anywhere -- not even
+        // denied-and-kept -- so the owner is never shown it. Anything else from the internet is stored
+        // CLEANED but held "quarantined": invisible to pending()/notifications/GitHubUpgrader until the
+        // owner explicitly releases it himself from the Upgrades screen. A pure repo self-scan
+        // (SOURCE_REPO) never touched the internet, so it still goes straight to pending as before.
+        if (source != SOURCE_REPO) {
+            val gt = PromptGuard.scan(title); val gr = PromptGuard.scan(reason); val gd = PromptGuard.scan(description)
+            val hits = gt.hits + gr.hits + gd.hits
+            if (hits.isNotEmpty()) memory.log("upgrade_quarantine_scan", "\"${title.take(80)}\": ${hits.joinToString(" | ")}")
+            if (gt.blocked || gr.blocked || gd.blocked) {
+                return MemoryManager.Upgrade(java.util.UUID.randomUUID().toString(), "", "", "", "", "", source, "denied")
+            }
+            t = gt.cleaned; r = gr.cleaned; d = gd.cleaned; status = "quarantined"
+        }
+        return memory.saveUpgrade(MemoryManager.Upgrade("", t.take(120), r.take(500), d.take(1200), risk.take(500), location.take(240), source, status, patchPath.take(240), patchContent.take(120_000)))
     }
     fun attachDraft(id: String, path: String, content: String) = memory.attachDraft(id, path, content)
     fun deny(id: String): Boolean { memory.updateUpgrade(id, "denied") ?: return false; memory.log("upgrade_denied", id); return true }
@@ -15,6 +36,19 @@ class UpgradeManager(private val memory: MemoryManager) {
         return proposal
     }
     fun pending() = memory.pendingUpgrades()
+    /** Internet-origin proposals, cleaned but held back from pending()/notifications/GitHubUpgrader. */
+    fun quarantined() = memory.quarantinedUpgrades()
+    /**
+     * The owner's own explicit "I've looked at this" action from the Upgrades screen -- moves one
+     * quarantined proposal into the normal pending queue, where the existing Approve/Deny flow (and
+     * the Approval Gate on approve_upgrade) takes over exactly as it does for a repo-scan proposal.
+     * This never executes anything itself; it only changes what the owner can see and approve next.
+     */
+    fun releaseFromQuarantine(id: String): Boolean {
+        val released = memory.releaseFromQuarantine(id) ?: return false
+        memory.log("upgrade_released_from_quarantine", "${released.title}; released by owner via app at ${System.currentTimeMillis()}")
+        return true
+    }
 
     companion object {
         const val SOURCE_INTERNET = "Learned from internet"

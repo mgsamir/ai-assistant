@@ -46,12 +46,24 @@ Done, merged to main:
   verify callable only from a real tap). approve_upgrade now only raises an onUpgradeApprovalRequest
   on-screen dialog (MainActivity); only that dialog's own "Approve" tap can run draftAndApprove(). The
   tool's reply to the model now says a confirmation prompt appeared and chat/voice "yes" doesn't approve it.
+- Learning & Memory Shield quarantine -- PromptGuard already scanned the Learning pipeline's page text
+  and brain summaries, but two gaps remained: (1) KnowledgeUpdater's raw Providers.brave() search
+  results went into an UpgradeManager proposal with ZERO PromptGuard scanning; (2) even scanned,
+  cleaned content could become a visible, notifying, Approve/Deny-able Upgrade Request the instant it
+  was learned, with no separate review step. Fixed by adding a "quarantined" status to
+  MemoryManager.Upgrade: UpgradeManager.propose() now re-scans title+reason+description field-by-field
+  (closing gap 1 for free, since KnowledgeUpdater's results flow through description) for any proposal
+  whose source touched the internet (SOURCE_INTERNET/SOURCE_BOTH; a pure SOURCE_REPO self-audit is
+  unaffected). A hard-blocked field means the proposal is never stored at all; anything else is stored
+  CLEANED but "quarantined" -- invisible to pending()/notifications/list_upgrades/approve_upgrade/
+  GitHubUpgrader until the owner taps "Release for review" on the Upgrades screen itself (a new section
+  there, Deny-or-Release only, no Approve/create-PR button). A new QuarantineNotifier tells the owner
+  when items are waiting. research_upgrades' tool description and reply text now say "quarantined",
+  not "added to Upgrades".
 
 Still open (backlog, do one at a time, PR + approval each):
 - Kill Switch -- one tap/flag to stop all automation, tool calls and network use immediately. Nothing
   built yet.
-- Learning & Memory Shield -- info the Learning pipeline pulls in is scanned by PromptGuard, but there's
-  no separate quarantine-until-reviewed step before it can influence an UpgradeManager proposal.
 - Advanced (optional, lower priority): Audit Log (partially there via MemoryManager/ToolShield logs, not
   reviewed end-to-end), Sandbox Execution, Source Trust Scoring, PII Redaction, Dependency Check,
   Anomaly/Rate Limit, RAG Poisoning Defense.
