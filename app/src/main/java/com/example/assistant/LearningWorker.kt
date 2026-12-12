@@ -105,6 +105,37 @@ object LearningReportNotifier {
     }
 }
 
+/** Phone notification when new internet-learned ideas are waiting in quarantine for the owner's review. */
+object QuarantineNotifier {
+    private const val CHANNEL = "upgrade_quarantine"
+
+    fun notify(c: Context, count: Int) {
+        if (count <= 0) return
+        try {
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Upgrade quarantine", NotificationManager.IMPORTANCE_DEFAULT))
+            val open = Intent(c, MainActivity::class.java).putExtra("open", "upgrades")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+            val pi = PendingIntent.getActivity(c, 7003, open, flags)
+            val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, CHANNEL) else android.app.Notification.Builder(c)
+            val noun = if (count == 1) "idea" else "ideas"
+            val verb = if (count == 1) "is" else "are"
+            b.setSmallIcon(android.R.drawable.stat_sys_warning)
+                .setContentTitle("$count $noun from the internet waiting for review")
+                .setContentText("Held in quarantine -- nothing happens until you review them.")
+                .setStyle(android.app.Notification.BigTextStyle().bigText(
+                    "$count self-upgrade $noun learned from the internet $verb held in quarantine.\n\n" +
+                        "Nothing happens to them -- no approval, no code, no pull request -- until you open " +
+                        "Upgrades and release each one yourself after reviewing it."))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+            nm.notify(7003, b.build())
+        } catch (e: Exception) { android.util.Log.e("Learning", "Quarantine notify failed", e) }
+    }
+}
+
 /** Phone notification when the assistant has an upgrade ready for approval. */
 object UpgradeNotifier {
     private const val CHANNEL = "upgrades"
@@ -189,7 +220,7 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
     }
 
     private class Run(val c: Context, val upgrades: UpgradeManager, val useCloud: Boolean, val useBrain: Boolean, val deadline: Long) {
-        var learned = 0; var proposed = 0
+        var learned = 0; var proposed = 0; var quarantined = 0
         fun timeLeft() = System.currentTimeMillis() < deadline
     }
 
@@ -282,8 +313,9 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             .putString("learning_last_topics", studiedTopics.joinToString(", "))
             .apply()
         memory.log("self_learning", "Learned ${run.learned} new items" + (if (run.useBrain) " (via API models)" else " (no API model; saved raw notes)") +
-            "; chose to study: ${studiedTopics.joinToString(", ")}; upgrades proposed: ${run.proposed}")
+            "; chose to study: ${studiedTopics.joinToString(", ")}; upgrades proposed: ${run.proposed}; held in quarantine: ${run.quarantined}")
         LearningReportNotifier.notify(c, run.learned, studiedTopics)
+        QuarantineNotifier.notify(c, run.quarantined)
         return Result.success()
     }
 
@@ -378,7 +410,10 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
                 location = SelfAuditor.locate(idea + " " + topic),
                 source = UpgradeManager.SOURCE_BOTH
             )
-            if (u.status == "pending") { UpgradeNotifier.notify(c, u); run.proposed++ }
+            when (u.status) {
+                "pending" -> { UpgradeNotifier.notify(c, u); run.proposed++ }
+                "quarantined" -> run.quarantined++
+            }
         }
     }
 

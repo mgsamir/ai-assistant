@@ -15,6 +15,10 @@ class KnowledgeUpdater(private val upgrades: UpgradeManager, private val auditor
 
         // Teamwork merge: the internet says WHAT is new, the self-scan says WHERE in the repo it fits.
         val location = SelfAuditor.locate(safeTopic + " " + results.take(400))
+        // propose() itself re-scans title/reason/description with PromptGuard before this is stored
+        // anywhere (Learning & Memory Shield quarantine): a hard-blocked result is dropped silently and
+        // comes back as an empty, never-persisted "denied" placeholder, which this caller must not
+        // report as if something had actually been added.
         val upgrade = upgrades.propose(
             title = "Security knowledge update: $safeTopic",
             reason = "Public source suggests a defensive improvement related to: $safeTopic",
@@ -23,6 +27,6 @@ class KnowledgeUpdater(private val upgrades: UpgradeManager, private val auditor
             location = location,
             source = UpgradeManager.SOURCE_BOTH
         )
-        return listOf(upgrade)
+        return if (upgrade.status == "denied" && upgrade.title.isBlank()) emptyList() else listOf(upgrade)
     }
 }

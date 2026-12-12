@@ -63,15 +63,30 @@ class MemoryManager(private val prefs: SharedPreferences) {
     }
 
     fun pendingUpgrades(): List<Upgrade> = synchronized(lock) { readUpgrades().filter { it.status == "pending" } }
+    /** Internet-origin proposals held in quarantine -- see UpgradeManager.propose()/releaseFromQuarantine(). */
+    fun quarantinedUpgrades(): List<Upgrade> = synchronized(lock) { readUpgrades().filter { it.status == "quarantined" } }
     fun upgradeHistory(): List<Upgrade> = synchronized(lock) { readUpgrades() }
+
+    /** Moves one proposal from "quarantined" to "pending"; null if no such quarantined id exists. */
+    fun releaseFromQuarantine(id: String): Upgrade? = synchronized(lock) {
+        val all = readUpgrades().toMutableList(); val i = all.indexOfFirst { it.id == id && it.status == "quarantined" }
+        if (i < 0) return@synchronized null
+        all[i] = all[i].copy(status = "pending"); writeUpgrades(all); all[i]
+    }
 
     fun saveUpgrade(upgrade: Upgrade): Upgrade = synchronized(lock) {
         val all = readUpgrades().toMutableList()
         // A request the user already denied is never asked again (until the user asks for it himself).
         all.firstOrNull { it.title.trim().equals(upgrade.title.trim(), true) && it.status == "denied" }?.let { return@synchronized it }
-        val existing = all.indexOfFirst { it.title.trim().equals(upgrade.title.trim(), true) && it.status == "pending" }
+        // "quarantined" counts as an open, not-yet-decided request too, so a repeated internet-learned
+        // idea merges into the same quarantined entry instead of piling up duplicates.
+        val existing = all.indexOfFirst { it.title.trim().equals(upgrade.title.trim(), true) && (it.status == "pending" || it.status == "quarantined") }
         val merged = if (existing >= 0) upgrade.copy(
             id = all[existing].id,
+            // If the owner already released this one to "pending", a recurring internet-learned idea
+            // with the same title must never silently drag it back into quarantine -- "pending" always
+            // wins over "quarantined" once the owner has looked at it.
+            status = if (all[existing].status == "pending") "pending" else upgrade.status,
             source = if (all[existing].source == upgrade.source) upgrade.source else UpgradeManager.SOURCE_BOTH,
             patchPath = upgrade.patchPath.ifBlank { all[existing].patchPath },
             patchContent = upgrade.patchContent.ifBlank { all[existing].patchContent }

@@ -2,6 +2,7 @@ package com.example.assistant
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -19,8 +20,33 @@ object AssistantModuleScreens {
         val scroll = ScrollView(context); val cards = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }; scroll.addView(cards); root.addView(scroll)
         fun render() {
             cards.removeAllViews()
+            val quarantined = manager.quarantined()
+            if (quarantined.isNotEmpty()) {
+                cards.addView(TextView(context).apply {
+                    text = "Quarantined -- learned from the internet, not yet reviewed"
+                    textSize = 13f; setTextColor(Color.parseColor("#FFB020")); typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(context, 4), 0, dp(context, 8))
+                })
+                quarantined.forEach { item ->
+                    val card = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 16); setBackgroundColor(0xff2a2410.toInt()) }
+                    card.addView(TextView(context).apply {
+                        text = richText(context, "${item.title}\nSource: ${item.source}\n\n${item.reason}\n\nWhat: ${item.description}\n\nRisk: ${item.risk}\n\nWhere: ${item.location}")
+                        textSize = 15f; setTextColor(Color.parseColor("#E6E6EA")); setLinkTextColor(Color.parseColor("#6EA8FF"))
+                        setLineSpacing(0f, 1.3f); setPadding(0, 0, 0, dp(context, 10))
+                        movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                    })
+                    val actions = LinearLayout(context).apply { gravity = Gravity.END }
+                    actions.addView(Button(context).apply { text = "Deny"; setOnClickListener { manager.deny(item.id); render(); refresh() } })
+                    // No "Approve / create PR" button here on purpose: a quarantined item cannot reach
+                    // GitHubUpgrader at all. Only this tap -- a genuine on-screen button press -- moves
+                    // it into the normal pending queue, where the usual Approve/Deny flow (and the
+                    // Approval Gate on approve_upgrade) takes over exactly like a repo-scan proposal.
+                    actions.addView(Button(context).apply { text = "Release for review"; setOnClickListener { manager.releaseFromQuarantine(item.id); render(); refresh() } })
+                    card.addView(actions); cards.addView(card)
+                }
+            }
             val items = manager.pending()
-            if (items.isEmpty()) cards.addView(TextView(context).apply { text = "No pending upgrades."; setTextColor(Color.WHITE) })
+            if (items.isEmpty() && quarantined.isEmpty()) cards.addView(TextView(context).apply { text = "No pending upgrades."; setTextColor(Color.WHITE) })
             items.forEach { item ->
                 val card = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 16); setBackgroundColor(0xff202027.toInt()) }
                 card.addView(TextView(context).apply {

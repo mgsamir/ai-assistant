@@ -534,7 +534,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             if (name == "research_upgrades") {
                 val found = try { knowledgeUpdater.research(args.optString("topic", ""), SelfAuditor.githubReader(prefs)) } catch (e: Exception) { emptyList() }
                 return if (found.isEmpty()) "No new upgrades found for this topic." else
-                    "Added ${found.size} upgrade suggestion(s) to Upgrades."
+                    "Found ${found.size} suggestion(s) from the internet. Held in quarantine until you review and release them in Upgrades -- nothing is approved or executed yet."
             }
             if (name == "approve_upgrade") {
                 val q = args.optString("query", "").lowercase()
@@ -1061,7 +1061,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
             JSONObject().put("note", str("Usually empty")), emptyList()))
         f.put(fn("agent_task", "Hand a task to the assistant's specialist agents: the Security Agent (malware/threat/vulnerability/self-audit) and the Linux Agent (battery, network, storage, installed apps, saved scripts, and running one read-only/allow-listed command). Use for anything that is specifically about security/threats OR about Linux/system/device facts -- it automatically picks the right agent(s) and merges their answers. For an explicit command to run, phrase the query as \"run <command>\"",
             JSONObject().put("query", str("The user's request, as close to their own words as possible")), listOf("query")))
-        f.put(fn("research_upgrades", "Search the public internet (read-only learning, nothing is executed) for new cybersecurity/Linux/AI-model/automation info related to a topic, and if something upgrade-worthy is found, queue ONE merged Upgrade Request (what + where in the repo + risk) for the user to Approve/Deny later -- never adds anything automatically",
+        f.put(fn("research_upgrades", "Search the public internet (read-only learning, nothing is executed) for new cybersecurity/Linux/AI-model/automation info related to a topic. If something upgrade-worthy is found, it is held in QUARANTINE (not yet an Upgrade Request the user can Approve/Deny) until the user reviews and releases it himself from the Upgrades screen -- never adds anything automatically and list_upgrades/approve_upgrade cannot see it until released",
             JSONObject().put("topic", str("Topic to research, e.g. \"Linux auth log monitoring\"")), listOf("topic")))
         f.put(fn("list_upgrades", "List every pending Upgrade Request waiting for the user's Approve/Deny (from internet research or self-audit), with its source and reason",
             JSONObject().put("note", str("Usually empty")), emptyList()))
@@ -1669,7 +1669,7 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                         val stR = Act.begin(2, "Researching: $topicR", "research_upgrades(topic=\"$topicR\")")
                         val found = try { knowledgeUpdater.research(topicR, SelfAuditor.githubReader(prefs)) } catch (e: Exception) { emptyList() }
                         val txt = if (found.isEmpty()) "No new upgrades found for this topic." else
-                            "Added ${found.size} upgrade suggestion(s) to Upgrades:\n" + found.joinToString("\n") { "- " + it.title }
+                            "Found ${found.size} suggestion(s) from the internet, held in quarantine for your review:\n" + found.joinToString("\n") { "- " + it.title }
                         Act.ok(stR, txt.take(150), txt)
                         pre[idx] = Reply(txt, txt)
                     } else if (c.getString("name") == "agent_task") {
