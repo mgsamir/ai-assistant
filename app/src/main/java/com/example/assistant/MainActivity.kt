@@ -4547,6 +4547,36 @@ class MainActivity : Activity() {
         }
         draw = {
             list.removeAllViews()
+            // Kill Switch: shown first, above everything else, so it's always easy to find.
+            header("SAFETY")
+            val killCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(16))
+                background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.parseColor("#2B2B2F")) }
+            }
+            val killRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            killRow.addView(TextView(this).apply {
+                text = "Kill Switch"; textSize = 16f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            val killSwitch = android.widget.Switch(this).apply {
+                isChecked = KillSwitch.isActive(p)
+                setOnCheckedChangeListener { _, checked ->
+                    KillSwitch.set(p, checked)
+                    android.widget.Toast.makeText(this@MainActivity,
+                        if (checked) "Kill Switch ON. All automation, tool calls, self-learning and self-upgrade are stopped."
+                        else "Kill Switch OFF. Automation resumes normally.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            killRow.addView(killSwitch)
+            killCard.addView(killRow)
+            killCard.addView(TextView(this).apply {
+                text = "Stops every tool/automation call the assistant can make (phone commands, messages, repo " +
+                    "writes, self-upgrade, everything), the daily self-learning job, and self-upgrade PR creation " +
+                    "-- immediately, until you turn this back off yourself. Nothing else can turn it off."
+                textSize = 12.5f; setTextColor(Color.parseColor("#8E8E96")); setPadding(0, dp(6), 0, 0)
+            })
+            list.addView(killCard)
+
             // Photo, name and the options that used to be in the profile sheet
             header("ACCOUNT")
             row("Profile photo", "Tap to change", 32) { pick(105) }

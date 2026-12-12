@@ -1,5 +1,7 @@
 package com.example.assistant
 
+import android.content.SharedPreferences
+
 /**
  * Tool & Automation Shield.
  *
@@ -57,6 +59,7 @@ object ToolShield {
         object Allow : Verdict()
         data class RateLimited(val message: String) : Verdict()
         data class UnknownTool(val message: String) : Verdict()
+        data class KilledSwitch(val message: String) : Verdict()
     }
 
     private const val WINDOW_MS = 60_000L
@@ -77,9 +80,15 @@ object ToolShield {
     /**
      * Call once, right before dispatching [name] to its real handler -- never after. [memory] is
      * optional so this can be unit-tested without a MemoryManager/SharedPreferences instance; the
-     * app itself should always pass its MemoryManager so the audit trail is real.
+     * app itself should always pass its MemoryManager so the audit trail is real. [prefs] is
+     * likewise optional for the same test reason; the app itself should always pass it so the Kill
+     * Switch is actually checked.
      */
-    fun gate(name: String, memory: MemoryManager? = null): Verdict {
+    fun gate(name: String, memory: MemoryManager? = null, prefs: SharedPreferences? = null): Verdict {
+        if (prefs != null && KillSwitch.isActive(prefs)) {
+            memory?.log("tool_blocked_kill_switch", name)
+            return Verdict.KilledSwitch(KillSwitch.MESSAGE)
+        }
         val tier = TIERS[name]
         if (tier == null) {
             memory?.log("tool_blocked_unknown", name)

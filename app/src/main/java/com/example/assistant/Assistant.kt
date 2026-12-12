@@ -497,9 +497,10 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
         override fun system(): String = systemText() + "\n\nVOICE CONVERSATION MODE: You are talking live by voice. Speak naturally in the same language the user speaks. Keep small talk short, but for information questions give the full answer with key details. Never read out markdown or symbols."
         override fun tools(): JSONArray = this@Assistant.tools()
         override fun tool(name: String, args: JSONObject): String {
-            when (val v = ToolShield.gate(name, memMgr)) {
+            when (val v = ToolShield.gate(name, memMgr, prefs)) {
                 is ToolShield.Verdict.RateLimited -> return v.message
                 is ToolShield.Verdict.UnknownTool -> return v.message
+                is ToolShield.Verdict.KilledSwitch -> return v.message
                 is ToolShield.Verdict.Allow -> {}
             }
             if (name == "get_weather") return Weather.today(args.optString("city", "")).text
@@ -1584,11 +1585,12 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 val pre = HashMap<Int, Reply>()
                 calls.forEachIndexed { idx, c ->
                     val shieldName = c.getString("name")
-                    val shieldVerdict = ToolShield.gate(shieldName, memMgr)
+                    val shieldVerdict = ToolShield.gate(shieldName, memMgr, prefs)
                     if (shieldVerdict !is ToolShield.Verdict.Allow) {
                         val msg = when (shieldVerdict) {
                             is ToolShield.Verdict.RateLimited -> shieldVerdict.message
                             is ToolShield.Verdict.UnknownTool -> shieldVerdict.message
+                            is ToolShield.Verdict.KilledSwitch -> shieldVerdict.message
                             else -> "That action isn't supported."
                         }
                         pre[idx] = Reply(msg, msg)
