@@ -83,6 +83,7 @@ class GitHubUpgrader(private val context: Context, private val prefs: SharedPref
 
     /** Draft exactly one new Kotlin source file, then open a PR only after the user tapped Approve. */
     fun draftAndApprove(id: String): Result {
+        if (KillSwitch.isActive(prefs)) return Result(false, KillSwitch.MESSAGE)
         val proposal = upgrades.pending().firstOrNull { it.id == id } ?: return Result(false, "Pending upgrade request not found.")
         val path = draftPath(proposal.title)
         val patch = draftPatch(proposal, path) ?: return Result(false, "Could not draft a safe patch from configured free DEEP-tier models. No repository changes were made.")

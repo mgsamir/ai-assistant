@@ -46,8 +46,11 @@ object VtScan {
     } catch (e: Exception) { null }
 
     // jaanch ki line mein daalo; ek peechhe ek (16 second ke fark se, free limit ke andar)
+    // Kill Switch: this background/autonomous installed-app scan queue is exactly the kind of
+    // automation the Kill Switch stops -- never start it, and never keep running it, while active.
     fun enqueue(c: Context, pkg: String, apk: String?, update: Long, label: String) {
         if (Extra.vt.isEmpty() || apk == null) return
+        if (KillSwitch.isActive(c)) return
         if (cached(c, pkg, update) != null) return
         synchronized(queue) { queue[pkg] = Triple(apk, update, label) }
         if (worker?.isAlive == true) return
@@ -55,6 +58,7 @@ object VtScan {
         worker = Thread {
             try {
                 while (true) {
+                    if (KillSwitch.isActive(app)) break
                     val e = synchronized(queue) { queue.entries.firstOrNull() } ?: break
                     synchronized(queue) { queue.remove(e.key) }
                     if (System.currentTimeMillis() < stopUntil) break

@@ -60,10 +60,20 @@ Done, merged to main:
   there, Deny-or-Release only, no Approve/create-PR button). A new QuarantineNotifier tells the owner
   when items are waiting. research_upgrades' tool description and reply text now say "quarantined",
   not "added to Upgrades".
+- Kill Switch -- a new "SAFETY" switch at the top of Settings (KillSwitch.kt holds the flag). While ON:
+  ToolShield.gate() refuses EVERY model/voice tool call (web_search, run_phone_command, send_sms,
+  approve_upgrade, literally everything -- this is the single choke point every tool already passes
+  through); LearningWorker's daily self-learning job exits immediately without reading anything;
+  GitHubUpgrader.draftAndApprove() refuses even a genuine Upgrades-screen tap; VtScan's background
+  installed-app scan queue stops making VirusTotal calls. None of the existing per-feature gates
+  (SecurityManager's CONFIRM dialog, the Approval Gate, Learning & Memory quarantine, ToolShield's own
+  rate limiting) were replaced -- this sits above all of them as one more override, OFF by default, and
+  only the owner's own Settings toggle tap can flip it either way. Not covered (accepted, narrow,
+  noted so it isn't mistaken for complete): VtScan.checkFile()'s one-off synchronous lookup for a file
+  the owner just attached in chat or on the APK-checker screen -- that's a direct response to the
+  owner's own in-the-moment action, not autonomous automation, so it still runs while the switch is on.
 
 Still open (backlog, do one at a time, PR + approval each):
-- Kill Switch -- one tap/flag to stop all automation, tool calls and network use immediately. Nothing
-  built yet.
 - Advanced (optional, lower priority): Audit Log (partially there via MemoryManager/ToolShield logs, not
   reviewed end-to-end), Sandbox Execution, Source Trust Scoring, PII Redaction, Dependency Check,
   Anomaly/Rate Limit, RAG Poisoning Defense.

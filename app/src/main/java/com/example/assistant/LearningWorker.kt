@@ -238,6 +238,11 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             // nothing at all this run (no reading, no data used) until they turn it back on.
             return Result.success()
         }
+        if (KillSwitch.isActive(p)) {
+            // Kill Switch: stop every autonomous internet-reading run immediately, same as the
+            // owner's own learning_enabled switch above, until the owner turns it off.
+            return Result.success()
+        }
         val memory = MemoryManager(p)
         // API models do not use the phone's CPU, so the heat check only applies to the on-device brain.
         val useCloud = CloudLearner.enabled(c) && CloudLearner.targets(c).isNotEmpty()
