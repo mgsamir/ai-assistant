@@ -158,7 +158,7 @@ object Models {
                 val dated = Regex("-\\d{4}-\\d{2}-\\d{2}$")
                 for (i in 0 until a.length()) {
                     val id = a.getJSONObject(i).getString("id")
-                    if (dated.containsMatchIn(id) || id.endsWith("-latest") && false) continue
+                    if (dated.containsMatchIn(id) || id.endsWith("-latest")) continue
                     when {
                         id.startsWith("gpt-image") || id.startsWith("dall-e") -> add("openai", id, "photo")
                         id.contains("search") -> if (id.startsWith("gpt")) add("openai", id, "web")

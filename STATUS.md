@@ -73,6 +73,32 @@ Done, merged to main:
   the owner just attached in chat or on the APK-checker screen -- that's a direct response to the
   owner's own in-the-moment action, not autonomous automation, so it still runs while the switch is on.
 
+- Repo-wide bug sweep (branch fix/repo-wide-bug-sweep): owner asked to check the whole repo for bugs
+  and fix/merge anything found. Reviewed all 69 Kotlin files in 7 groups. Real bugs fixed:
+  - LearningWorker.kt: the per-run self-upgrade cap (MAX_UPGRADES_PER_RUN=1) only counted "pending"
+    proposals, but SOURCE_BOTH ideas from here always land "quarantined" (never "pending"), so the cap
+    never actually fired -- every studied item in a run could propose an upgrade. Now counts
+    quarantined + pending against the cap.
+  - Models.kt: `id.endsWith("-latest") && false` -- the `&& false` made the "-latest" skip always
+    false (operator precedence), so OpenAI's dated snapshot AND its "-latest" alias both showed up as
+    separate model entries. Removed the dead `&& false`.
+  - VtScan.kt: the background scan queue removed an item from the queue BEFORE checking `stopUntil`,
+    so a VirusTotal rate-limit/auth error hit mid-run silently dropped that app's pending VT check
+    instead of leaving it queued for retry. Check now runs before the dequeue.
+  - MemoryManager.kt saveUpgrade(): the 100-item cap (`takeLast(100)`) could drop a still-open
+    ("pending"/"quarantined") upgrade request the owner hadn't reviewed yet, not just old
+    resolved ones. Now always keeps every open request and only trims resolved (approved/denied)
+    history down to the cap.
+  - MainActivity.kt: the Learning screen's "Learn now" button only checked `learning_enabled`, so
+    with Kill Switch ON it said "Learning started in the background" even though LearningWorker
+    silently no-ops. Now checks KillSwitch.isActive() too and says so.
+  - Providers.kt brave(): page-fetch worker threads wrote into a plain array with no synchronization;
+    the main thread could read a slot while a worker was still writing after the shared 6s join
+    deadline passed. Switched to AtomicReferenceArray for a proper happens-before guarantee.
+  - Assistant.kt: a dead top-level `WAKE` list (shadowed by the real one inside `class Assistant`,
+    leftover from an earlier edit) removed; wake-word behavior unchanged.
+  No file, feature or existing gate removed; only the bugs above touched.
+
 Still open (backlog, do one at a time, PR + approval each):
 - Advanced (optional, lower priority): Audit Log (partially there via MemoryManager/ToolShield logs, not
   reviewed end-to-end), Sandbox Execution, Source Trust Scoring, PII Redaction, Dependency Check,

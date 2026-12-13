@@ -3651,6 +3651,8 @@ class MainActivity : Activity() {
             content.addView(action("Learn now") {
                 if (!p.getBoolean("learning_enabled", true)) {
                     android.widget.Toast.makeText(this, "Self-learning is turned off. Turn it on above first.", android.widget.Toast.LENGTH_SHORT).show()
+                } else if (KillSwitch.isActive(p)) {
+                    android.widget.Toast.makeText(this, "Kill Switch is ON -- turn it off in Settings first.", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
                     LearningScheduler.runNow(this)
                     android.widget.Toast.makeText(this, "Learning started in the background.", android.widget.Toast.LENGTH_SHORT).show()

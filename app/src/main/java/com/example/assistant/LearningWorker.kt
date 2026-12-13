@@ -404,7 +404,10 @@ class LearningWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         Curiosity.grow(c, field(answer, "CURIOUS"), 1.0)
 
         val idea = field(answer, "UPGRADE")
-        if (run.proposed < MAX_UPGRADES_PER_RUN && idea.length > 20 && !idea.lowercase().startsWith("none")
+        // Count quarantined proposals against the per-run cap too -- SOURCE_BOTH items from here
+        // always come back "quarantined" (never "pending"), so checking run.proposed alone never
+        // tripped the cap and let every studied item this run propose an upgrade.
+        if ((run.proposed + run.quarantined) < MAX_UPGRADES_PER_RUN && idea.length > 20 && !idea.lowercase().startsWith("none")
             && !PromptGuard.scan(idea).blocked) {
             // Teamwork merge: what was learned (internet) + where it fits (own repo) = one request.
             val u = run.upgrades.propose(
