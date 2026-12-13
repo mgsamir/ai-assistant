@@ -93,11 +93,13 @@ object Providers {
         }
         // upar ke 3 pages ek saath padho (zyada se zyada kuch second)
         val urls = res.map { it.second }.filter { it.startsWith("http") && !it.contains("youtube.com") && !it.contains("youtu.be") && !it.endsWith(".pdf") }.distinct().take(3)
-        val pages = arrayOfNulls<String>(urls.size)
-        val ts = urls.mapIndexed { i, u -> Thread { pages[i] = pageText(u) }.also { it.start() } }
+        // AtomicReferenceArray (not a plain array) so a reader on the main thread after the deadline
+        // is guaranteed to see each worker's last write, not a possibly-stale/torn value.
+        val pages = java.util.concurrent.atomic.AtomicReferenceArray<String>(urls.size)
+        val ts = urls.mapIndexed { i, u -> Thread { pages.set(i, pageText(u)) }.also { it.start() } }
         val end = System.currentTimeMillis() + 6000
         for (t in ts) { val left = end - System.currentTimeMillis(); if (left > 0) try { t.join(left) } catch (e: Exception) { } }
-        val cleanedPages = urls.indices.map { i -> pages[i]?.takeIf { it.isNotBlank() }?.let { guarded(urls[i], it) } }
+        val cleanedPages = urls.indices.map { i -> pages.get(i)?.takeIf { it.isNotBlank() }?.let { guarded(urls[i], it) } }
         val got = cleanedPages.indices.filter { cleanedPages[it] != null }
         if (got.isNotEmpty()) {
             sb.append("\nPage contents:\n")

@@ -59,9 +59,9 @@ object VtScan {
             try {
                 while (true) {
                     if (KillSwitch.isActive(app)) break
+                    if (System.currentTimeMillis() < stopUntil) break
                     val e = synchronized(queue) { queue.entries.firstOrNull() } ?: break
                     synchronized(queue) { queue.remove(e.key) }
-                    if (System.currentTimeMillis() < stopUntil) break
                     val res = lookup(File(e.value.first))
                     if (res == null) { try { Thread.sleep(16000) } catch (x: InterruptedException) { break }; continue }
                     app.getSharedPreferences("p", Context.MODE_PRIVATE).edit()

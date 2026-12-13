@@ -92,7 +92,18 @@ class MemoryManager(private val prefs: SharedPreferences) {
             patchContent = upgrade.patchContent.ifBlank { all[existing].patchContent }
         ) else upgrade.copy(id = upgrade.id.ifBlank { UUID.randomUUID().toString() })
         if (existing >= 0) all[existing] = merged else all.add(merged)
-        writeUpgrades(all.takeLast(100)); merged
+        // Keep every still-open (pending/quarantined) request no matter how old -- the owner hasn't
+        // reviewed it yet -- and only trim the resolved (approved/denied) history down to the cap,
+        // preserving everyone's original relative order.
+        fun isOpen(u: Upgrade) = u.status == "pending" || u.status == "quarantined"
+        val openCount = all.count { isOpen(it) }
+        val resolvedCap = (100 - openCount).coerceAtLeast(0)
+        var resolvedSeen = 0
+        val resolvedTotal = all.size - openCount
+        val kept = all.filter { u ->
+            if (isOpen(u)) true else { resolvedSeen++; resolvedSeen > resolvedTotal - resolvedCap }
+        }
+        writeUpgrades(kept); merged
     }
 
     fun attachDraft(id: String, path: String, content: String): Upgrade? = synchronized(lock) {
