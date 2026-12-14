@@ -4580,7 +4580,6 @@ class MainActivity : Activity() {
 
             // Photo, name and the options that used to be in the profile sheet
             header("ACCOUNT")
-            row("Profile photo", "Tap to change", 32) { pick(105) }
             row("Your name", p.getString("user_name", "")?.takeIf { it.isNotBlank() } ?: "Not set", 26) {
                 val et = EditText(this).apply {
                     setText(p.getString("user_name", "") ?: ""); setSelection(text.length); setTextColor(Color.WHITE); setSingleLine(true)
@@ -4591,43 +4590,12 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel", null).show()
             }
             row("Saved memory", "", 61) { showMemory() }
-            row("Usage", "", 62) { showUsage() }
             row("Phone access", "", 63) { showAccess() }
-            row("Delete all chats", "This cannot be undone", 64) {
-                android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all chats?")
-                    .setMessage("This cannot be undone.")
-                    .setPositiveButton("Delete") { _, _ -> Chats.clearAll(p); newChat(); dlg.dismiss() }
-                    .setNegativeButton("Cancel", null).show()
-            }
-            row("About", "", 66) {
-                val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
-                android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Assistant")
-                    .setMessage("Version $v").setPositiveButton("OK", null).show()
-            }
             header("LANGUAGE")
             val langs = listOf("" to "Auto", "English" to "English", "Hindi" to "Hindi")
             row("Reply language", langs.first { it.first == (p.getString("lang", "") ?: "") }.second, 112) {
                 android.app.AlertDialog.Builder(this).setTitle("Reply language")
                     .setItems(langs.map { it.second }.toTypedArray()) { _, i -> p.edit().putString("lang", langs[i].first).apply(); draw() }
-                    .show()
-            }
-            header("VOICE")
-            row("Voice", Voice.cur(p).name, 3) { showVoices() }
-            val rate = p.getFloat("tts_rate", 1f)
-            row("Speech speed", String.format(java.util.Locale.US, "%.1fx", rate), 90) {
-                val sb = android.widget.SeekBar(this)
-                sb.max = 15
-                sb.progress = Math.round((rate - 0.5f) * 10f).coerceIn(0, 15)
-                val lbl = TextView(this).apply { text = String.format(java.util.Locale.US, "%.1fx", rate); textSize = 16f; gravity = Gravity.CENTER; setTextColor(Color.WHITE) }
-                sb.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: android.widget.SeekBar?, v: Int, u: Boolean) { lbl.text = String.format(java.util.Locale.US, "%.1fx", 0.5f + v / 10f) }
-                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
-                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
-                })
-                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(16), dp(24), dp(8)); addView(lbl); addView(sb) }
-                android.app.AlertDialog.Builder(this).setTitle("Speech speed").setView(box)
-                    .setPositiveButton("Save") { _, _ -> p.edit().putFloat("tts_rate", 0.5f + sb.progress / 10f).apply(); draw() }
-                    .setNegativeButton("Cancel", null)
                     .show()
             }
             header("API KEYS")
@@ -5316,7 +5284,8 @@ class MainActivity : Activity() {
             addView(avatarImg, FrameLayout.LayoutParams(-1, -1))
         }
         avatarTxtV = avatarTxt
-        header.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))
+        // Owner ne iss top-right avatar ko UI se hatane ko bola (screen se, code se nahi) -- header mein add nahi kar rahe,
+        // lekin avatarTxtV/avatarImg zinda rehte hain taaki updateGreet() jaisa code bina crash ke chalta rahe.
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)).apply { topMargin = dp(4) })
 
         // ---------- beech ka hissa: baat-cheet ----------
