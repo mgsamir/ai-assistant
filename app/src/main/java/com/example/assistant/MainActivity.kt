@@ -2930,8 +2930,7 @@ class MainActivity : Activity() {
             row(68, "#F472B6", "Access") { dlg.dismiss(); showAccess() }
         ))
         val tools = mutableListOf<View>(
-            row(35, "#A78BFA", "Upgrades") { dlg.dismiss(); showUpgradesScreen() },
-            row(26, "#9AA0A6", "Chat history") { dlg.dismiss(); showChatHistory() }
+            row(35, "#A78BFA", "Upgrades") { dlg.dismiss(); showUpgradesScreen() }
         )
         if (ApkUpdate.isReadyToInstall(this, p)) tools.add(row(35, "#6EA8FF", "Update & Install") { dlg.dismiss(); ApkUpdate.installDownloaded(this, p) })
         group(card(*tools.toTypedArray()))
