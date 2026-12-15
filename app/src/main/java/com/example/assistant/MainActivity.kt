@@ -4863,6 +4863,38 @@ class MainActivity : Activity() {
                 text = "Live voice will change the next time you start."
                 textSize = 12.5f; setTextColor(Color.parseColor("#9A9AA2")); setPadding(dp(4), dp(6), dp(4), dp(10))
             })
+            // Speech speed -- ye pehle Settings mein tha, ab Voice screen ke andar hi
+            list.addView(TextView(this).apply {
+                text = "SPEED"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#B0B0B8")); setPadding(dp(4), dp(10), 0, dp(8))
+            })
+            val rate = p.getFloat("tts_rate", 1f)
+            val speedRow = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(12), dp(16), dp(12))
+                background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.parseColor("#101010")); setStroke(dp(1), Color.parseColor("#1F1F24")) }
+            }
+            speedRow.addView(TextView(this).apply { text = "Speech speed"; textSize = 16f; setTextColor(Color.WHITE) },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            speedRow.addView(TextView(this).apply { text = String.format(java.util.Locale.US, "%.1fx", rate); textSize = 14f; setTextColor(Color.parseColor("#9AA0A6")) })
+            speedRow.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(dp(8), 0, 0, 0) })
+            speedRow.setOnClickListener {
+                val sb = android.widget.SeekBar(this)
+                sb.max = 15
+                sb.progress = Math.round((rate - 0.5f) * 10f).coerceIn(0, 15)
+                val lbl = TextView(this).apply { text = String.format(java.util.Locale.US, "%.1fx", rate); textSize = 16f; gravity = Gravity.CENTER; setTextColor(Color.WHITE) }
+                sb.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar?, v: Int, u: Boolean) { lbl.text = String.format(java.util.Locale.US, "%.1fx", 0.5f + v / 10f) }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                })
+                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(16), dp(24), dp(8)); addView(lbl); addView(sb) }
+                android.app.AlertDialog.Builder(this).setTitle("Speech speed").setView(box)
+                    .setPositiveButton("Save") { _, _ -> p.edit().putFloat("tts_rate", 0.5f + sb.progress / 10f).apply(); draw() }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+            list.addView(speedRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
         draw()
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
