@@ -2923,12 +2923,7 @@ class MainActivity : Activity() {
         ))
         group(card(
             emojiRow("✉️", "Email", "Coming soon") { dlg.dismiss(); showComingSoon("Email", "Connect your email so the assistant can read and draft messages. This feature is coming soon.") },
-            emojiRow("📅", "Calendar", "Coming soon") { dlg.dismiss(); showComingSoon("Calendar", "Connect your calendar to see and add events. This feature is coming soon.") },
-            emojiRow("👤", "Contacts", "Coming soon") { dlg.dismiss(); showComingSoon("Contacts", "Connect your contacts to call or message people by name. This feature is coming soon.") },
-            emojiRow("🔒", "Passwords", "Coming soon") { dlg.dismiss(); showComingSoon("Passwords", "Store and fill passwords safely on this phone. This feature is coming soon.") }
-        ))
-        group(card(
-            row(68, "#F472B6", "Access") { dlg.dismiss(); showAccess() }
+            emojiRow("📅", "Calendar", "Coming soon") { dlg.dismiss(); showComingSoon("Calendar", "Connect your calendar to see and add events. This feature is coming soon.") }
         ))
         val tools = mutableListOf<View>(
             row(35, "#A78BFA", "Upgrades") { dlg.dismiss(); showUpgradesScreen() }
