@@ -2914,8 +2914,9 @@ class MainActivity : Activity() {
         }
         fun group(v: View) = content.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) })
 
+        val pluginsConnected = ApiKeys.all.count { ApiKeys.has(p, it.pref) }
         group(card(
-            emojiRow("🧩", "Plugins", "Coming soon") { dlg.dismiss(); showComingSoon("Plugins", "Add extra abilities to the assistant. This feature is coming soon.") },
+            emojiRow("🧩", "Plugins", if (pluginsConnected > 0) "$pluginsConnected connected" else "Not connected") { dlg.dismiss(); showPlugins() },
             emojiRow("📖", "Memory") { dlg.dismiss(); showMemory() },
             emojiRow("🎭", "Personality", "Coming soon") { dlg.dismiss(); showComingSoon("Personality", "Choose how the assistant talks and behaves. This feature is coming soon.") },
             row(44, "#60A5FA", "Voices") { dlg.dismiss(); showVoices() }
@@ -4590,12 +4591,9 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel", null).show()
             }
             row("Phone access", "", 63) { showAccess() }
-            header("API KEYS")
-            ApiKeys.all.forEach { keyRow("${it.label} key", it.pref, it.help) }
-            list.addView(TextView(this).apply {
-                text = "Keys are stored only on this phone, encrypted. They are never included in the app build. Add a GNews or NewsData.io key to get the latest headlines."
-                textSize = 12.5f; setTextColor(Color.parseColor("#6E6E76")); setPadding(dp(4), dp(4), dp(4), dp(10))
-            })
+            // "API KEYS" (Gemini, Groq, OpenRouter, Brave, VirusTotal, Pollinations, GNews, NewsData)
+            // ab Customize > Plugins ke andar hai, "Connect"/"Remove" wale plugin system ke roop mein.
+            // keyRow() function yahin hai kyunki Lab secret (neeche) use karta hai.
             header("CODING ASSISTANT")
             list.addView(TextView(this).apply {
                 text = "Lets the assistant read and edit this app's code by voice, on the \"assistant-edits\" branch only (never main). Uses the GitHub token below."
@@ -4900,6 +4898,58 @@ class MainActivity : Activity() {
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         dlg.setContentView(root)
         dlg.show()
+    }
+
+    // Customize > "Plugins": har service (Gemini, Groq, OpenRouter, Brave, VirusTotal, Pollinations,
+    // GNews, NewsData) ek plugin card jaisi -- API key daalo, "Connect" dabao to confirm/save ho jaata
+    // hai. Dusri key daalni ho to pehle "Remove" (disconnect) karo, phir naya "Connect" karo.
+    // Settings mein jo ApiKeys.all wala "API KEYS" section tha, wo yahan move ho gaya hai.
+    private fun showPlugins() {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        subScreen("Plugins") { list, _ ->
+            lateinit var draw: () -> Unit
+            draw = {
+                list.removeAllViews()
+                list.addView(TextView(this).apply {
+                    text = "Connect a free API key for each service you want the assistant to use. Keys are stored only on this phone, encrypted, and never included in the app build."
+                    textSize = 12.5f; setTextColor(Color.parseColor("#9A9AA2")); setPadding(dp(4), 0, dp(4), dp(14))
+                })
+                for (def in ApiKeys.all) {
+                    val connected = ApiKeys.has(p, def.pref)
+                    val row = LinearLayout(this).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(16), dp(14), dp(16), dp(14))
+                        background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(Color.parseColor("#101010")); setStroke(dp(1), Color.parseColor(if (connected) "#34D399" else "#1F1F24")) }
+                    }
+                    val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    tx.addView(TextView(this).apply { text = def.label; textSize = 16.5f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
+                    tx.addView(TextView(this).apply {
+                        text = if (connected) "Connected" else "Not connected"
+                        textSize = 13f; setTextColor(Color.parseColor(if (connected) "#34D399" else "#8E8E96")); setPadding(0, dp(2), 0, 0)
+                    })
+                    row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(Color.parseColor("#9AA0A6")); setPadding(dp(8), 0, 0, 0) })
+                    row.setOnClickListener {
+                        val et = EditText(this)
+                        et.hint = def.help
+                        et.setSingleLine()
+                        et.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        val b = android.app.AlertDialog.Builder(this).setTitle("${def.label} key").setMessage(def.help).setView(et)
+                            .setPositiveButton("Connect") { _, _ ->
+                                val v = et.text.toString().trim()
+                                if (v.isNotEmpty() && !ApiKeys.set(p, def.pref, v))
+                                    android.widget.Toast.makeText(this, "Couldn't save it securely. Try again.", android.widget.Toast.LENGTH_LONG).show()
+                                draw()
+                            }
+                            .setNegativeButton("Cancel", null)
+                        if (connected) b.setNeutralButton("Remove") { _, _ -> ApiKeys.remove(p, def.pref); draw() }
+                        b.show()
+                    }
+                    list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                }
+            }
+            draw()
+        }
     }
 
     // left menu ka "Models" page: provider chuno. Auto aur model list sirf usi ki.
