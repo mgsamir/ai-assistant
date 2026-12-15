@@ -4589,15 +4589,7 @@ class MainActivity : Activity() {
                     .setPositiveButton("Save") { _, _ -> p.edit().putString("user_name", et.text.toString().trim().take(30)).apply(); updateGreet(); showProfile(); draw() }
                     .setNegativeButton("Cancel", null).show()
             }
-            row("Saved memory", "", 61) { showMemory() }
             row("Phone access", "", 63) { showAccess() }
-            header("LANGUAGE")
-            val langs = listOf("" to "Auto", "English" to "English", "Hindi" to "Hindi")
-            row("Reply language", langs.first { it.first == (p.getString("lang", "") ?: "") }.second, 112) {
-                android.app.AlertDialog.Builder(this).setTitle("Reply language")
-                    .setItems(langs.map { it.second }.toTypedArray()) { _, i -> p.edit().putString("lang", langs[i].first).apply(); draw() }
-                    .show()
-            }
             header("API KEYS")
             ApiKeys.all.forEach { keyRow("${it.label} key", it.pref, it.help) }
             list.addView(TextView(this).apply {
