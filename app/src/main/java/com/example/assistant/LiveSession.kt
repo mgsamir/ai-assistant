@@ -69,6 +69,13 @@ class LiveSession(private val ctx: Context, private val key: String, private val
 
     private val inText = StringBuilder()
     private val outText = StringBuilder()
+    // Owner ne bola kabhi reply bahut jaldi aata hai, kabhi bahut der se -- jawab aane se pehle ka
+    // (end-of-turn ke baad, Gemini ka jawab generate hone tak ka) gap abhi "Listening..." hi dikhata
+    // reh jaata hai, "Thinking..." kabhi nahi aata (wo sirf text-chat mode mein fire hota tha). Isse
+    // lagta hai jaise app atka hua hai, jabki wo sirf Gemini ke jawab ka wait hai. Neeche mic-silence
+    // detect karke mode(2) "Thinking..." dikhate hain jab tak AI ki awaaz aana shuru na ho jaaye.
+    @Volatile private var silenceMs = 0L
+    @Volatile private var thinking = false
 
     // ---------- shuru / band ----------
     fun start() {
@@ -326,6 +333,13 @@ class LiveSession(private val ctx: Context, private val key: String, private val
                 }
                 if (n < frame) break
                 if (muted || !ready) { cb.level(0f); continue }
+                if (speaking) {
+                    // AI abhi bol raha hai -- silence count yahan mat badhao, taaki uska turn khatam
+                    // hote hi naya silence-count fresh shuru ho (purana stale count turant "Thinking"
+                    // na dikha de jabki koi nayi baat ho hi nahi rahi)
+                    silenceMs = 0
+                    thinking = false
+                }
                 var sum = 0.0
                 var i = 0
                 while (i < frame) {
@@ -335,6 +349,23 @@ class LiveSession(private val ctx: Context, private val key: String, private val
                 }
                 val rms = sqrt(sum / (frame / 2)).toFloat() / 32768f
                 val micLvl = (rms * 9f).coerceIn(0f, 1f)
+                // Frame ~40ms ka hai (1280 bytes @ 16kHz, 16-bit). User chup ho jaaye (turn khatam,
+                // same ~500ms jo endOfSpeechSensitivity LOW ke saath silenceDurationMs mein set kiya
+                // hai) aur AI abhi tak bola na ho, to "Thinking..." dikhao -- warna screen "Listening"
+                // pe hi atki dikhti thi jab asal mein Gemini jawab bana raha hota tha, jisse lagta tha
+                // jaise app atak gaya. User fir se bole (naya micLvl) to turant "Listening" pe wapas.
+                if (!speaking) {
+                    if (micLvl < 0.04f) {
+                        silenceMs += 40
+                        if (!thinking && silenceMs >= 500) {
+                            thinking = true
+                            cb.mode(2)
+                        }
+                    } else {
+                        silenceMs = 0
+                        if (thinking) { thinking = false; cb.mode(1) }
+                    }
+                }
                 smooth = smooth * 0.6f + (if (speaking) outLevel else micLvl) * 0.4f
                 cb.level(smooth)
                 ws?.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject()
