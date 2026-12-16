@@ -147,6 +147,20 @@ class LiveSession(private val ctx: Context, private val key: String, private val
         }
         setup.put("inputAudioTranscription", JSONObject())
         setup.put("outputAudioTranscription", JSONObject())
+        // Turn-taking (VAD) tuning: owner ne complain kiya ki kabhi bahut der se jawab aata hai ya
+        // chup rehta hai, aur kabhi aadhi baat mein hi beech mein bol padta hai. Pehle ye config
+        // bilkul set nahi tha, isliye Gemini apna default end-of-speech guess use kar raha tha, jo
+        // kabhi bahut jaldi (beech mein kaat deta) aur kabhi bahut der se (lamba pause maangta)
+        // trigger hota tha. endOfSpeechSensitivity ko LOW rakha hai taaki ek chhoti si pause ko
+        // "bol chuka" na samajh le -- aadhi baat mein jawab dena kam hona chahiye. silenceDurationMs
+        // explicit set kiya hai taaki wo pause zyada lamba na ho jaaye (jawab aane mein der na lage).
+        // startOfSpeechSensitivity HIGH rakha hai taaki jab user beech mein bolna shuru kare (AI ki
+        // awaaz ke upar), wo turant pakda jaaye -- barge-in/interrupt jaldi kaam kare.
+        setup.put("realtimeInputConfig", JSONObject().put("automaticActivityDetection", JSONObject()
+            .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
+            .put("endOfSpeechSensitivity", "END_SENSITIVITY_LOW")
+            .put("prefixPaddingMs", 200)
+            .put("silenceDurationMs", 500)))
         if (full) {
             setup.put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
             val sr = JSONObject()
