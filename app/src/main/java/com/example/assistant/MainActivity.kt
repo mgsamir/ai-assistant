@@ -4895,19 +4895,57 @@ class MainActivity : Activity() {
         dlg.show()
     }
 
-    // Customize > "Plugins": har service (Gemini, Groq, OpenRouter, Brave, VirusTotal, Pollinations,
-    // GNews, NewsData) ek plugin card jaisi -- API key daalo, "Connect" dabao to confirm/save ho jaata
-    // hai. Dusri key daalni ho to pehle "Remove" (disconnect) karo, phir naya "Connect" karo.
-    // Settings mein jo ApiKeys.all wala "API KEYS" section tha, wo yahan move ho gaya hai.
+    // Customize > "Plugins": Gemini/ChatGPT jaisa tool-calling plugin system.
+    // CAPABILITIES section -- Assistant.kt ke tools() ka har function (open_app, web_search,
+    // call_contact, repo_read_file waghera) ek toggle ke roop mein -- OFF karo to us capability ka
+    // function_declaration Gemini ko bheja hi nahi jaata (Plugins.kt + Assistant.kt tools()),
+    // isliye model wo kaam kabhi try hi nahi karega. Sab default ON hain.
+    // CONNECTED SERVICES section -- har service (Gemini, Groq, OpenRouter, Brave, VirusTotal,
+    // Pollinations, GNews, NewsData) ek plugin card jaisi -- API key daalo, "Connect" dabao to
+    // confirm/save ho jaata hai. Dusri key daalni ho to pehle "Remove" (disconnect) karo, phir
+    // naya "Connect" karo. Settings mein jo ApiKeys.all wala "API KEYS" section tha, wo yahan
+    // move ho gaya hai.
     private fun showPlugins() {
         val p = getSharedPreferences("p", Context.MODE_PRIVATE)
         subScreen("Plugins") { list, _ ->
+            fun sectionHeader(t: String) = TextView(this).apply {
+                text = t; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#B0B0B8")); setPadding(dp(4), dp(12), 0, dp(8))
+            }
             lateinit var draw: () -> Unit
             draw = {
                 list.removeAllViews()
                 list.addView(TextView(this).apply {
+                    text = "Turn capabilities on or off, and connect the free API keys each one needs -- just like a plugin system."
+                    textSize = 12.5f; setTextColor(Color.parseColor("#9A9AA2")); setPadding(dp(4), 0, dp(4), dp(10))
+                })
+                list.addView(sectionHeader("CAPABILITIES"))
+                for ((group, defs) in Plugins.grouped()) {
+                    list.addView(TextView(this).apply {
+                        text = group; textSize = 11.5f; setTextColor(Color.parseColor("#6E6E76"))
+                        setPadding(dp(6), dp(8), 0, dp(4))
+                    })
+                    for (def in defs) {
+                        val row = LinearLayout(this).apply {
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(14), dp(10), dp(14), dp(10))
+                            background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(Color.parseColor("#101010")) }
+                        }
+                        row.addView(TextView(this).apply { text = def.emoji; textSize = 18f; setPadding(0, 0, dp(10), 0) })
+                        row.addView(TextView(this).apply {
+                            text = def.label; textSize = 14.5f; setTextColor(Color.WHITE)
+                        }, LinearLayout.LayoutParams(0, -2, 1f))
+                        row.addView(android.widget.Switch(this).apply {
+                            isChecked = Plugins.isOn(p, def.id)
+                            setOnCheckedChangeListener { _, checked -> Plugins.setOn(p, def.id, checked) }
+                        })
+                        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+                    }
+                }
+                list.addView(sectionHeader("CONNECTED SERVICES"))
+                list.addView(TextView(this).apply {
                     text = "Connect a free API key for each service you want the assistant to use. Keys are stored only on this phone, encrypted, and never included in the app build."
-                    textSize = 12.5f; setTextColor(Color.parseColor("#9A9AA2")); setPadding(dp(4), 0, dp(4), dp(14))
+                    textSize = 12.5f; setTextColor(Color.parseColor("#9A9AA2")); setPadding(dp(4), 0, dp(4), dp(10))
                 })
                 for (def in ApiKeys.all) {
                     val connected = ApiKeys.has(p, def.pref)

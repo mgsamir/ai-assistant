@@ -1083,7 +1083,15 @@ The assistant only ever reads sites it is allowed to by SourcePolicy: a permanen
                 .put("label", str("Short label for the source, e.g. the paper/advisory title"))
                 .put("kind", str("One of: CVE, NIST, Research, Advisory")),
             listOf("topic", "url")))
-        return JSONArray().put(JSONObject().put("function_declarations", f))
+        // Plugins.kt: Customize > Plugins se jo capability OFF ki hai uska function_declaration
+        // yahan hi chhant jaata hai, isliye Gemini ko wo tool dikhta hi nahi -- model use kabhi
+        // call nahi karega. Kisi bhi naye tool ko toggle karna ho to bas Plugins.all mein add karo.
+        val enabled = JSONArray()
+        for (i in 0 until f.length()) {
+            val o = f.getJSONObject(i)
+            if (Plugins.isOn(prefs, o.optString("name"))) enabled.put(o)
+        }
+        return JSONArray().put(JSONObject().put("function_declarations", enabled))
     }
     // "haan bilkul" जैसे फालतू शुरुआती शब्द हटाता है
     private val FILLERS = listOf("haan bilkul", "haan ji", "ji haan", "haan", "han", "bilkul", "zaroor", "jaroor",
