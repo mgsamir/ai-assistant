@@ -3605,55 +3605,10 @@ class MainActivity : Activity() {
         }
         fun render() {
             content.removeAllViews()
-            val last = p.getLong("learning_last_run", 0L)
-            val headerRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(18), 0, dp(6)) }
-            headerRow.addView(label("Self-learning", 17f, bold = true).apply { setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-            val learningSwitch = android.widget.Switch(this).apply {
-                isChecked = p.getBoolean("learning_enabled", true)
-                setOnCheckedChangeListener { _, checked ->
-                    p.edit().putBoolean("learning_enabled", checked).apply()
-                    android.widget.Toast.makeText(this@MainActivity,
-                        if (checked) "Self-learning turned on." else "Self-learning turned off. Nothing new will be read until you turn it back on.",
-                        android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-            headerRow.addView(learningSwitch)
-            content.addView(headerRow)
-            content.addView(label("Learns by itself every day while the phone is charging and online. It decides what to learn, searches the web and YouTube by itself, and follows useful channels. Uses about 10-30 MB of data per day.", 13f, "#8E8E96"))
-            val apiRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(2)) }
-            apiRow.addView(label("Learn with API models", 15.5f, bold = true).apply { setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-            apiRow.addView(android.widget.Switch(this).apply {
-                isChecked = CloudLearner.enabled(this@MainActivity)
-                setOnCheckedChangeListener { _, checked -> CloudLearner.setEnabled(this@MainActivity, checked) }
-            })
-            content.addView(apiRow)
-            content.addView(label(CloudLearner.summary(this) + " Learn now uses them any time, day or night, and does not heat the phone.", 13f, "#8E8E96"))
-            content.addView(label("Today's report", 15.5f, "#FFFFFF", bold = true).apply { setPadding(0, dp(10), 0, dp(2)) })
-            content.addView(label("Notes in library: ${KnowledgeLibrary.count(this)}", color = "#8E8E96"))
-            content.addView(label(if (last == 0L) "Last run: not yet" else "Last run: " +
-                java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(last)) +
-                " (${p.getInt("learning_last_count", 0)} new)", color = "#8E8E96"))
-            val lastTopics = p.getString("learning_last_topics", "") ?: ""
-            if (lastTopics.isNotBlank()) content.addView(label("Chose to study last time: $lastTopics", 13f, "#8E8E96"))
-            content.addView(label("Interests (grow as it learns)", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
-            content.addView(label(Curiosity.interests(this).sortedByDescending { it.score }.take(10)
-                .joinToString("\n") { "\u2022 ${it.topic}" + (if (it.studied > 0) " (studied ${it.studied}x)" else "") }, 13.5f, "#8E8E96"))
-            val followed = Curiosity.channels(this).filter { it.useful >= 2 }
-            if (followed.isNotEmpty()) {
-                content.addView(label("YouTube channels it follows by itself", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
-                content.addView(label(followed.joinToString("\n") { "\u2022 ${it.name}" }, 13.5f, "#8E8E96"))
-            }
-            content.addView(action("Learn now") {
-                if (!p.getBoolean("learning_enabled", true)) {
-                    android.widget.Toast.makeText(this, "Self-learning is turned off. Turn it on above first.", android.widget.Toast.LENGTH_SHORT).show()
-                } else if (KillSwitch.isActive(p)) {
-                    android.widget.Toast.makeText(this, "Kill Switch is ON -- turn it off in Settings first.", android.widget.Toast.LENGTH_SHORT).show()
-                } else {
-                    LearningScheduler.runNow(this)
-                    android.widget.Toast.makeText(this, "Learning started in the background.", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            })
-            content.addView(action("Refresh") { render() })
+            // Self-learning toggle/report/interests block ab yahan inline nahi hai -- owner ne kaha
+            // ki 3-dot menu ke andar daalo, taaki ye screen khulte hi seedha Knowledge Library
+            // (search + notes list) dikhaye. Wo poora block ab showSelfLearningSettings() mein hai,
+            // topBar ke 3-dot (⋮) se khulta hai.
             content.addView(label("Knowledge Library", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
             val searchBox = android.widget.EditText(this).apply {
                 hint = "Search a book (topic) or a chapter"
@@ -3773,9 +3728,83 @@ class MainActivity : Activity() {
         topBar.addView(back, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START or Gravity.BOTTOM).apply { leftMargin = dp(16); bottomMargin = dp(10) })
         topBar.addView(TextView(this).apply { text = "Learning"; textSize = 18f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD },
             FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = dp(18) })
+        val more = icon(9, 40) { showSelfLearningSettings() }
+        more.background = oval("#1A1A1A")
+        topBar.addView(more, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(16); bottomMargin = dp(10) })
         root.addView(topBar, FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP))
         dlg.setContentView(root)
         dlg.show()
+    }
+
+    // Learning screen ke 3-dot (⋮) se khulta hai -- Self-learning on/off, "Learn with API models",
+    // Today's report aur Interests. Pehle ye sab seedha Learning screen par hi dikhte the; owner ne
+    // kaha 3-dot ke andar daalo taaki screen khulte hi Knowledge Library (search + notes list) dikhe.
+    private fun showSelfLearningSettings() {
+        val p = getSharedPreferences("p", Context.MODE_PRIVATE)
+        subScreen("Self-learning") { list, _ ->
+            fun label(t: String, size: Float = 15f, color: String = "#FFFFFF", bold: Boolean = false) = TextView(this).apply {
+                text = t; textSize = size; setTextColor(Color.parseColor(color)); setPadding(0, dp(6), 0, dp(6))
+                if (bold) typeface = Typeface.DEFAULT_BOLD
+            }
+            fun action(t: String, onClick: () -> Unit) = TextView(this).apply {
+                text = t; textSize = 15f; setTextColor(Color.parseColor("#6EA8FF")); setPadding(0, dp(12), 0, dp(12))
+                setOnClickListener { onClick() }
+            }
+            lateinit var draw: () -> Unit
+            draw = {
+                list.removeAllViews()
+                val last = p.getLong("learning_last_run", 0L)
+                val headerRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(6)) }
+                headerRow.addView(label("Self-learning", 17f, bold = true).apply { setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+                val learningSwitch = android.widget.Switch(this).apply {
+                    isChecked = p.getBoolean("learning_enabled", true)
+                    setOnCheckedChangeListener { _, checked ->
+                        p.edit().putBoolean("learning_enabled", checked).apply()
+                        android.widget.Toast.makeText(this@MainActivity,
+                            if (checked) "Self-learning turned on." else "Self-learning turned off. Nothing new will be read until you turn it back on.",
+                            android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                headerRow.addView(learningSwitch)
+                list.addView(headerRow)
+                list.addView(label("Learns by itself every day while the phone is charging and online. It decides what to learn, searches the web and YouTube by itself, and follows useful channels. Uses about 10-30 MB of data per day.", 13f, "#8E8E96"))
+                val apiRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(2)) }
+                apiRow.addView(label("Learn with API models", 15.5f, bold = true).apply { setPadding(0, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+                apiRow.addView(android.widget.Switch(this).apply {
+                    isChecked = CloudLearner.enabled(this@MainActivity)
+                    setOnCheckedChangeListener { _, checked -> CloudLearner.setEnabled(this@MainActivity, checked) }
+                })
+                list.addView(apiRow)
+                list.addView(label(CloudLearner.summary(this) + " Learn now uses them any time, day or night, and does not heat the phone.", 13f, "#8E8E96"))
+                list.addView(label("Today's report", 15.5f, "#FFFFFF", bold = true).apply { setPadding(0, dp(10), 0, dp(2)) })
+                list.addView(label("Notes in library: ${KnowledgeLibrary.count(this)}", color = "#8E8E96"))
+                list.addView(label(if (last == 0L) "Last run: not yet" else "Last run: " +
+                    java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(last)) +
+                    " (${p.getInt("learning_last_count", 0)} new)", color = "#8E8E96"))
+                val lastTopics = p.getString("learning_last_topics", "") ?: ""
+                if (lastTopics.isNotBlank()) list.addView(label("Chose to study last time: $lastTopics", 13f, "#8E8E96"))
+                list.addView(label("Interests (grow as it learns)", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+                list.addView(label(Curiosity.interests(this).sortedByDescending { it.score }.take(10)
+                    .joinToString("\n") { "\u2022 ${it.topic}" + (if (it.studied > 0) " (studied ${it.studied}x)" else "") }, 13.5f, "#8E8E96"))
+                val followed = Curiosity.channels(this).filter { it.useful >= 2 }
+                if (followed.isNotEmpty()) {
+                    list.addView(label("YouTube channels it follows by itself", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(6)) })
+                    list.addView(label(followed.joinToString("\n") { "\u2022 ${it.name}" }, 13.5f, "#8E8E96"))
+                }
+                list.addView(action("Learn now") {
+                    if (!p.getBoolean("learning_enabled", true)) {
+                        android.widget.Toast.makeText(this, "Self-learning is turned off. Turn it on above first.", android.widget.Toast.LENGTH_SHORT).show()
+                    } else if (KillSwitch.isActive(p)) {
+                        android.widget.Toast.makeText(this, "Kill Switch is ON -- turn it off in Settings first.", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        LearningScheduler.runNow(this)
+                        android.widget.Toast.makeText(this, "Learning started in the background.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                })
+                list.addView(action("Refresh") { draw() })
+            }
+            draw()
+        }
     }
 
     private fun showHealthCheckScreen() {
